@@ -10,6 +10,19 @@
 | S04 | N03 | A Mermaid parser accepts the diagram. Its node set and oriented interface labels match all inventory endpoints. Local Markdown links, file references, and roadmap entries resolve. |
 | S05 | N01, N02, N04 | The design records upstream-backed version candidates, compatibility gates, and ignore rules for generated state and secrets. The diff contains only PART 01 deliverables. |
 
+## PART 02 base acceptance
+
+Run the checks on an authorized Linux amd64 host using the
+[deployment workflow](deployment.md).
+
+| Check | Acceptance criteria |
+| --- | --- |
+| B01 | `make preflight` passes host namespace, veth, VRF, MPLS, IPv4 forwarding, raw socket, resources, and subnet checks. |
+| B02 | `make test-base` finds all fourteen running containers, twenty-eight expected data interfaces, IPv4 addresses and loopbacks, correct VRF tables and interface memberships, and the intended MTU and forwarding settings. |
+| B03 | The test runs twenty-eight directed directly connected probes over the fourteen data links, with the PE access probes bound to the tenant VRF. Each neighbor MAC matches the expected peer. |
+| B04 | Each test host can reach the PE1 management address from its management VRF and fails to reach it from its data port. Every node has the expected management and data routing policies and a sole attachment to the project's internal Docker bridge. |
+| B05 | Only the owned lab resources are removed by `make destroy`. The scripts report no recorded deployment afterward and the next deployment can start from the tracked topology. |
+
 ## Future runtime checks
 
 Execute steady-state and failure checks independently in clean `ldp` and

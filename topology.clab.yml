@@ -1,0 +1,71 @@
+# Use make deploy to prepare the isolated management network and apply addressing.
+name: isp-mpls-sr-l3vpn
+mgmt:
+  network: isp-mpls-sr-l3vpn-mgmt
+  external-access: false
+topology:
+  defaults:
+    kind: linux
+    image: quay.io/frrouting/frr:10.4.1@sha256:f1dd8182ca8ebd76421378702b95d1553fd7285d63db170640eefeb6f989c9dd
+    image-pull-policy: IfNotPresent
+    restart-policy: "no"
+  nodes:
+    pe1:
+      binds:
+        - configs/base/daemons:/etc/frr/daemons:ro
+        - configs/base/frr.conf:/etc/frr/frr.conf:ro
+    pe2:
+      binds:
+        - configs/base/daemons:/etc/frr/daemons:ro
+        - configs/base/frr.conf:/etc/frr/frr.conf:ro
+    p1:
+      binds:
+        - configs/base/daemons:/etc/frr/daemons:ro
+        - configs/base/frr.conf:/etc/frr/frr.conf:ro
+    p2:
+      binds:
+        - configs/base/daemons:/etc/frr/daemons:ro
+        - configs/base/frr.conf:/etc/frr/frr.conf:ro
+    p3:
+      binds:
+        - configs/base/daemons:/etc/frr/daemons:ro
+        - configs/base/frr.conf:/etc/frr/frr.conf:ro
+    p4:
+      binds:
+        - configs/base/daemons:/etc/frr/daemons:ro
+        - configs/base/frr.conf:/etc/frr/frr.conf:ro
+    ce-a1:
+      binds:
+        - configs/base/daemons:/etc/frr/daemons:ro
+        - configs/base/frr.conf:/etc/frr/frr.conf:ro
+    host-a1: {cmd: sleep infinity}
+    ce-a2:
+      binds:
+        - configs/base/daemons:/etc/frr/daemons:ro
+        - configs/base/frr.conf:/etc/frr/frr.conf:ro
+    host-a2: {cmd: sleep infinity}
+    ce-b1:
+      binds:
+        - configs/base/daemons:/etc/frr/daemons:ro
+        - configs/base/frr.conf:/etc/frr/frr.conf:ro
+    host-b1: {cmd: sleep infinity}
+    ce-b2:
+      binds:
+        - configs/base/daemons:/etc/frr/daemons:ro
+        - configs/base/frr.conf:/etc/frr/frr.conf:ro
+    host-b2: {cmd: sleep infinity}
+  links:
+    - endpoints: ["pe1:eth1", "p1:eth1"]
+    - endpoints: ["p1:eth2", "p2:eth1"]
+    - endpoints: ["p2:eth2", "pe2:eth1"]
+    - endpoints: ["pe1:eth2", "p3:eth1"]
+    - endpoints: ["p3:eth2", "p4:eth1"]
+    - endpoints: ["p4:eth2", "pe2:eth2"]
+    - endpoints: ["pe1:eth3", "ce-a1:eth1"]
+    - endpoints: ["ce-a1:eth2", "host-a1:eth1"]
+    - endpoints: ["pe2:eth3", "ce-a2:eth1"]
+    - endpoints: ["ce-a2:eth2", "host-a2:eth1"]
+    - endpoints: ["pe1:eth4", "ce-b1:eth1"]
+    - endpoints: ["ce-b1:eth2", "host-b1:eth1"]
+    - endpoints: ["pe2:eth4", "ce-b2:eth1"]
+    - endpoints: ["ce-b2:eth2", "host-b2:eth1"]

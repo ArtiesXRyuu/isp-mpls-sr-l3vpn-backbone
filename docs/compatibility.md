@@ -1,5 +1,8 @@
 # Compatibility and version candidates
 
+See [PART 02 runtime qualification](runtime-qualification.md) for selected
+artifacts and observed host and image checks.
+
 PART 01 records versions for qualification. The observed cloud machine ran
 Debian 13 on Linux `6.18.57` (amd64) and exposed a rootless Docker daemon.
 The Docker client connected to the daemon and an unprivileged

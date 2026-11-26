@@ -17,8 +17,9 @@ from uuid import uuid4
 
 import yaml
 
-from validate_isis import PROFILES, apply_profile, provider_devices, validate_isis
+from validate_isis import LDP_PROFILES, PROFILES, apply_profile, provider_devices, validate_isis
 from validate_ldp import PLATFORM_LABELS, ldp_ports, validate_ldp
+from validate_l3vpn import VPN_PROFILE, validate_l3vpn
 from validate_topology import LAB, ROOT, load, management_subnet, read_design, require
 
 
@@ -156,11 +157,13 @@ def node_exec(node, *args, capture=False, data=None):
 
 def deploy(devices, links, settings, topology, lab_networks, *, profile):
     require(active() is None, "A deployment is already recorded. Run make status or make destroy.")
-    if profile in ("isis", "ldp"):
+    if profile != "base":
         validate_isis(devices, links, settings)
-    if profile == "ldp":
+    if profile in LDP_PROFILES:
         validate_ldp(devices, links, topology)
-    mpls_ports = ldp_ports(links) if profile == "ldp" else {}
+    if profile == VPN_PROFILE:
+        validate_l3vpn(devices, links, settings, topology)
+    mpls_ports = ldp_ports(links) if profile in LDP_PROFILES else {}
     apply_profile(topology, devices, profile)
     run("bash", str(ROOT / "scripts/preflight.sh"))
     subnet = checked_management(settings, lab_networks)
@@ -214,20 +217,28 @@ def deploy(devices, links, settings, topology, lab_networks, *, profile):
                 # The image starts FRR before Containerlab and network.sh finish
                 # configuring data links. Replay only isisd's integrated config.
                 node_exec(node, "vtysh", "-d", "isisd", "-b")
-        if profile == "ldp":
+        if profile in LDP_PROFILES:
             providers = provider_devices(devices)
-            for device in providers.values():
+            staged = {name: device for name, device in devices.items() if name in providers
+                      or (profile == VPN_PROFILE and device["role"] == "customer_edge")}
+            for device in staged.values():
                 node_exec(nodes[device["runtime_name"]], "touch", "/run/isp-mpls-ready")
-            for canonical, device in providers.items():
+            for canonical, device in staged.items():
                 node = nodes[device["runtime_name"]]
-                for daemon in ("zebra", "mgmtd", "staticd", "isisd", "ldpd"):
+                daemons = ["zebra", "mgmtd", "staticd"]
+                if canonical in providers:
+                    daemons.extend(("isisd", "ldpd"))
+                if profile == VPN_PROFILE and device["role"] == "provider_edge":
+                    daemons.append("bgpd")
+                for daemon in daemons:
                     ready_router(node, canonical, daemon, attempts=120)
                 node_exec(node, "vtysh", "-b")
     except (ValueError, OSError, subprocess.SubprocessError):
         print("Deployment incomplete. Run make status and make destroy to inspect or clean owned resources.",
               file=sys.stderr)
         raise
-    print(f"Profile {profile} configured. Run make test-{profile} to verify forwarding and isolation.")
+    test = "l3vpn" if profile == VPN_PROFILE else profile
+    print(f"Profile {profile} configured. Run make test-{test} to verify forwarding and isolation.")
 
 
 def status(state):
@@ -282,7 +293,8 @@ def ready_router(node, canonical, daemon="zebra", *, attempts=20):
     node_exec(node, "pidof", daemon, capture=True)
 
 
-def validate_node(node, canonical, device, interfaces, gateway, settings, subnet, *, expect_isis, expect_ldp):
+def validate_node(node, canonical, device, interfaces, gateway, settings, subnet, *,
+                  expect_isis, expect_ldp, expect_bgp):
     mgmt = settings["management"]
     links = {interface["ifname"]: interface for interface in json_ip(node, "-d", "link", "show")}
     addresses = ip_addresses(node)
@@ -301,7 +313,10 @@ def validate_node(node, canonical, device, interfaces, gateway, settings, subnet
                 f"{canonical}: {vrf} lacks a terminal unreachable default")
         expected_connected = {mgmt["interface"]} if vrf == mgmt["vrf"] else {
             ep["interface"] for ep, _, context in interfaces if context == vrf}
-        connected = {r["dev"] for r in routes if r.get("dev")}
+        # VPN routes are checked individually by test-l3vpn against the remote RT,
+        # PE loopback, and the resolved MPLS stack.
+        connected = {r["dev"] for r in routes if r.get("dev") and
+                     not (expect_bgp and vrf in settings["tenant_vrfs"] and r.get("protocol") == "bgp")}
         require(connected == expected_connected, f"{canonical}: unexpected egress in {vrf}: {connected}")
 
     expected_loopbacks = {"127.0.0.1/8"}
@@ -334,7 +349,7 @@ def validate_node(node, canonical, device, interfaces, gateway, settings, subnet
     require(not json_ip(node, "-6", "route", "show", "table", "main"),
             f"{canonical}: unexpected IPv6 forwarding path")
     bgpd = node_exec(node, "sh", "-c", "pidof bgpd || :", capture=True).strip()
-    require(not bgpd, f"{canonical}: BGP is active")
+    require(bool(bgpd) == expect_bgp, f"{canonical}: unexpected bgpd process state")
     isisd = node_exec(node, "sh", "-c", "pidof isisd || :", capture=True).strip()
     require(bool(isisd) == expect_isis, f"{canonical}: unexpected isisd process state")
     ldpd = node_exec(node, "sh", "-c", "pidof ldpd || :", capture=True).strip()
@@ -347,6 +362,8 @@ def validate_node(node, canonical, device, interfaces, gateway, settings, subnet
         ready_router(node, canonical, "isisd")
     if expect_ldp:
         ready_router(node, canonical, "ldpd")
+    if expect_bgp:
+        ready_router(node, canonical, "bgpd")
     return links
 
 
@@ -380,7 +397,8 @@ def test_base_network(state, devices, links, settings):
     require({cfg["Subnet"] for cfg in network["IPAM"]["Config"]} == {str(subnet)},
             "Docker management subnet differs from the deployment")
     interfaces, gateways = plan_interfaces(links, settings)
-    isis_providers = provider_devices(devices) if state["profile"] in ("isis", "ldp") else {}
+    profile = state["profile"]
+    isis_providers = provider_devices(devices) if profile != "base" else {}
     device_links = {}
     for canonical, device in devices.items():
         node = nodes[device["runtime_name"]]
@@ -391,7 +409,8 @@ def test_base_network(state, devices, links, settings):
         device_links[canonical] = validate_node(node, canonical, device, interfaces[canonical],
                                                 gateways.get(canonical), settings, subnet,
                                                 expect_isis=canonical in isis_providers,
-                                                expect_ldp=canonical in isis_providers and state["profile"] == "ldp")
+                                                expect_ldp=canonical in isis_providers and profile in LDP_PROFILES,
+                                                expect_bgp=profile == VPN_PROFILE and device["role"] == "provider_edge")
     macs = [device_links[end["device"]][end["interface"]]["address"]
             for link in links for end in link["endpoints"]]
     require(len(macs) == len(set(macs)) == 28, "Data interface MACs must be unique")

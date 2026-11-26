@@ -32,11 +32,13 @@ the SR transport and MP-BGP VPNv4 next-hop recursion.
 
 ## MP-BGP L3VPN
 
-Peer PE1 and PE2 over their loopbacks in AS 65000 and activate the IPv4 VPN
-address family. Each PE exports only the local LAN and test probe routes
+The [`ldp-vpn` profile](l3vpn-services.md) peers PE1 and PE2 over their
+loopbacks in AS 65000 and activates only the IPv4 VPN peer address family.
+Each PE exports only the local LAN and test probe routes
 from each VRF, with that VRF's RD, RT, service label, and the PE loopback
-as VPN next hop. A matching tenant RT and a resolvable labeled next hop
-are required for delivery. Two PEs need only one direct iBGP session.
+as VPN next hop. The import policy requires the tenant RT and exact remote
+service prefixes. A resolvable labeled next hop is required for delivery.
+Two PEs need only one direct iBGP session.
 
 The ingress PE normally pushes a VPN service label and an outer transport
 label. Core routers use the outer label for forwarding and may perform

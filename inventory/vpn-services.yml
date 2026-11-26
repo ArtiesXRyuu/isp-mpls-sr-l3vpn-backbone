@@ -1,0 +1,12 @@
+# Addressing and VRF tables come from the device, link, and addressing inventories.
+tenants:
+  tenant-a:
+    route_target: '65000:100'
+    route_distinguishers:
+      PE1: '65000:101'
+      PE2: '65000:201'
+  tenant-b:
+    route_target: '65000:200'
+    route_distinguishers:
+      PE1: '65000:102'
+      PE2: '65000:202'

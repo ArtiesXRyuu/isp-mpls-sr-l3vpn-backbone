@@ -5,7 +5,8 @@ links, provider loopbacks, two tenant VRFs per PE, and customer host addressing.
 FRRouting runs its base daemons on the routers in all available profiles.
 The `isis` profile adds the [IS-IS underlay](isis-underlay.md) on the six
 provider routers. The `ldp` profile adds [MPLS/LDP transport](mpls-ldp.md)
-to their underlay. VPNv4 and Segment Routing are scheduled for later phases.
+to their underlay. The `ldp-vpn` profile adds [VPNv4 and customer services](l3vpn-services.md).
+Segment Routing is scheduled for PART 06.
 
 ## Prerequisites
 
@@ -46,6 +47,12 @@ After qualifying and tearing down the IS-IS deployment, run
 `make deploy PROFILE=ldp`, `make test-ldp`, and `make destroy`.
 The LDP test uses host `tcpdump` and `nsenter` to record labeled frames
 inside the owned provider namespaces. See the [MPLS/LDP runtime workflow](mpls-validation.md).
+
+After qualifying and tearing down that transport-only lab, use
+`make deploy PROFILE=ldp-vpn`, `make test-l3vpn`, and `make destroy`.
+The VPN test uses the same capture tools plus host iputils `ping` for
+DF probes. Its test target requires the recorded `ldp-vpn` profile.
+See the [L3VPN runtime workflow](l3vpn-validation.md).
 
 ## Management overrides and scope
 

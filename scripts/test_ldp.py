@@ -118,7 +118,7 @@ def linux_hops(entry, objects):
     return []
 
 
-def verify_label_tables(routers, providers, wire, evidence):
+def verify_label_tables(routers, providers, wire, evidence, *, service_labels=None):
     snapshots = {}
     local_labels = {}
     flows = {}
@@ -156,7 +156,10 @@ def verify_label_tables(routers, providers, wire, evidence):
         objects = {entry["id"]: entry for entry in snapshot["linux_nexthops"]}
         frr_lfib = snapshot["frr_lfib"]
         dynamic = {label for label in local_labels[name].values() if label >= FIRST_DYNAMIC_LABEL}
-        require(linux_lfib.keys() - {0, 2} == dynamic and {int(key) for key in frr_lfib} == dynamic,
+        vpn = set(service_labels.get(name, ())) if service_labels is not None else set()
+        require(dynamic.isdisjoint(vpn), f"{name}: LDP and VPN label collision")
+        expected = dynamic | vpn
+        require(linux_lfib.keys() - {0, 2} == expected and {int(key) for key in frr_lfib} == expected,
                 f"{name}: unexpected FRR or Linux LFIB labels")
         for route in snapshot["linux_fib"]:
             if any(hop.get("encap", {}).get("encap_type") == "mpls" for hop in linux_hops(route, objects)):

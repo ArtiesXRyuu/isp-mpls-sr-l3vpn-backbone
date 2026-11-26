@@ -53,6 +53,20 @@ and record observations with the [MPLS/LDP validation workflow](mpls-validation.
 | L05 | Fault the P1–P2 link and verify bidirectional transport and packet evidence over the alternate route. Restore the link and verify the primary label forwarding path and the six peer pairs. |
 | L06 | Safely destroy the owned LDP lab and confirm an empty state. Retain route, packet, isolation, and cleanup evidence. |
 
+## PART 05 MPLS L3VPN acceptance
+
+Close the base, IS-IS, and LDP transport criteria first. Deploy `PROFILE=ldp-vpn`
+and record the results using the [L3VPN validation workflow](l3vpn-validation.md).
+
+| Check | Acceptance criteria |
+| --- | --- |
+| V01 | The static configuration passes the pinned integrated parser. Only the PEs have BGP. The four unique RDs, two RTs, exact import and export prefix lists, and site-scoped statics match inventory. Negative RD, RT, and prefix-export controls are rejected. |
+| V02 | Shared base and underlay checks pass. One iBGP session reaches Established for IPv4 VPN only. Each PE has exactly four local and four remote NLRIs. Both overlapping LANs appear in distinct tenant RDs. |
+| V03 | Each VRF imports exactly two site-remote prefixes with its own RT. The remote PE loopback resolves via IS-IS and LDP. Each PE has a distinct local service label per VRF, within the label capacity and disjoint from local LDP labels. The Linux service LFIB pops to the correct VRF. |
+| V04 | Every directed same-tenant LAN flow returns 20 of 20 replies. Remote unique probes pass, as do 1500-byte IPv4 DF packets in each direction. Captures correlate the LDP and VPN labels, PHP, and the intended access port. |
+| V05 | Other-tenant unique probes yield zero replies and no delivery at the target. Ingress PE lookups reject those destinations and imported routes match the local tenant only. The provider main tables contain no customer routes and management cannot forward service traffic. |
+| V06 | Fault the P1–P2 link and verify labeled services and tenant isolation over the alternate path. Restore it and verify services on the primary path. Destroy the owned lab and record the empty state. |
+
 ## Future runtime checks
 
 Execute steady-state and failure checks independently in clean `ldp` and

@@ -17,13 +17,17 @@ class CaptureUnavailable(Exception):
     """The host cannot capture traffic in the owned lab namespace."""
 
 
-@contextmanager
-def capture(node, port, path):
+def namespace_command(node, *command):
     namespace = node["NetworkSettings"]["SandboxKey"]
     require(Path(namespace).is_absolute(), "A lab container network namespace is required for capture")
+    return ["nsenter", f"--net={namespace}", "--", *command]
+
+
+@contextmanager
+def capture(node, port, path, *, direction="out"):
     with path.open("wb") as output, subprocess.Popen(
-        ["nsenter", f"--net={namespace}", "--", "tcpdump", "-n", "-p", "-i", port,
-         "-Q", "out", "-U", "-s", "160", "-w", "-", "ether proto 0x8847 or icmp"],
+        namespace_command(node, "tcpdump", "-n", "-p", "-i", port,
+                          "-Q", direction, "-U", "-s", "160", "-w", "-", "ether proto 0x8847 or icmp"),
         stdout=output, stderr=subprocess.PIPE, bufsize=0, env={**os.environ, "LC_ALL": "C"},
     ) as process:
         diagnostics = []
@@ -57,7 +61,7 @@ def capture(node, port, path):
                 f"{path.name}: tcpdump failed. {''.join(diagnostics).strip()}")
 
 
-def echo_requests(path, source, target):
+def echo_requests(path, source, target, *, df_size=None):
     """Yield ICMP identifiers, sequences, and label stacks from Ethernet pcap."""
     with path.open("rb") as capture_file:
         header = capture_file.read(24)
@@ -99,14 +103,19 @@ def echo_requests(path, source, target):
             ip_header = (packet[0] & 0xf) * 4
             if ip_header < 20 or len(packet) < ip_header + 8 or packet[ip_header] != 8:
                 continue
+            if df_size is not None:
+                size = int.from_bytes(packet[2:4], "big")
+                fragment = int.from_bytes(packet[6:8], "big")
+                require(size == df_size and fragment == 0x4000,
+                        f"{path.name}: expected a {df_size}-byte DF IPv4 packet")
             ident, sequence = struct.unpack_from("!HH", packet, ip_header + 4)
             yield ident, sequence, tuple(stack)
 
 
-def correlate_captures(paths, source, target):
+def correlate_captures(paths, source, target, *, df_size=None):
     common = None
     for path, expected in paths:
-        observed = list(echo_requests(path, source, target))
+        observed = list(echo_requests(path, source, target, df_size=df_size))
         require(observed and all(stack == expected for _, _, stack in observed),
                 f"{path.name}: expected {source} to {target} echo requests with stack {expected}, saw {observed}")
         identifiers = {(ident, sequence) for ident, sequence, _ in observed}

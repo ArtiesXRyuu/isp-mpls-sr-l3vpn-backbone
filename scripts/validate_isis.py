@@ -12,7 +12,8 @@ import yaml
 from validate_topology import ROOT, read_design, require
 
 
-PROFILES = ("base", "isis", "ldp")
+LDP_PROFILES = ("ldp", "ldp-vpn")
+PROFILES = ("base", "isis", *LDP_PROFILES)
 PROCESS = "CORE"
 LOOPBACK_METRIC = 0
 
@@ -29,14 +30,23 @@ def backbone_links(links):
 def apply_profile(topology, devices, profile):
     if profile == "base":
         return
-    for device in provider_devices(devices).values():
+    for device in devices.values():
+        role = device["role"]
+        provider = role in {"provider_edge", "provider_core"}
+        vpn_ce = profile == "ldp-vpn" and role == "customer_edge"
+        if not provider and not vpn_ce:
+            continue
         name = device["runtime_name"]
         node = topology["topology"]["nodes"][name]
+        config_profile = daemon_profile = profile
+        if profile == "ldp-vpn":
+            config_profile = "ldp" if role == "provider_core" else "l3vpn"
+            daemon_profile = "base" if vpn_ce else config_profile
         node["binds"] = [
-            f"configs/{profile}/daemons:/etc/frr/daemons:ro",
-            f"configs/{profile}/{name}.conf:/etc/frr/frr.conf:ro",
+            f"configs/{daemon_profile}/daemons:/etc/frr/daemons:ro",
+            f"configs/{config_profile}/{name}.conf:/etc/frr/frr.conf:ro",
         ]
-        if profile == "ldp":
+        if profile in LDP_PROFILES:
             node["binds"].append("configs/ldp/start.sh:/etc/frr/ldp-start.sh:ro")
             node["cmd"] = "sh /etc/frr/ldp-start.sh"
 

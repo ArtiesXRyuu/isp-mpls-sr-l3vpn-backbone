@@ -51,7 +51,8 @@ point-to-point Ethernet segments between a CE and its host.
 
 ## VPN identities
 
-Both PEs use the same VRF name and Linux table ID for a given tenant. Route
+The [VPN service inventory](../inventory/vpn-services.yml) defines the RDs
+and RTs. Both PEs use the same VRF name and Linux table ID for a given tenant. Route
 distinguishers (RDs) are unique per PE and VRF. A tenant imports and exports only
 its own route target (RT).
 
@@ -69,9 +70,9 @@ its own route target (RT).
 | HOST-B1 | `192.168.10.10/24` | `192.168.10.1` | `172.31.102.11/32` |
 | HOST-B2 | `192.168.20.10/24` | `192.168.20.1` | `172.31.102.12/32` |
 
-In the base topology, each test host uses its LAN gateway and owns its probe
-address as a local `/32`. In the planned VPN phase, its CE will route that
-`/32` via the host's LAN IPv4 and use the local PE as the next hop to the
+Each test host uses its LAN gateway and owns its probe address as a
+local `/32`. In the [`ldp-vpn` profile](l3vpn-services.md), its CE routes
+that `/32` via the host's LAN IPv4 and uses the local PE as the next hop to the
 opposite site's LAN and probe routes. On each PE,
 tenant-scoped static routes point to the local CE for its LAN and probe
 prefixes. Export policy permits exactly those two local prefixes per VRF.

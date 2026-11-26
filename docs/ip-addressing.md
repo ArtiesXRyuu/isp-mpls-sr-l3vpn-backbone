@@ -2,8 +2,9 @@
 
 [Device inventory](../inventory/devices.yml) records router loopbacks, IS-IS
 NETs, SR Prefix-SID indexes, and test identities. [Link inventory](../inventory/links.yml)
-records both endpoints of every data link. Management allocation is separate
-and will be chosen in PART 02 after checking the target host's address space.
+records both endpoints of every data link. [Runtime settings](../inventory/addressing.yml)
+define the default management allocation. Preflight checks any chosen subnet
+against host, Docker, and lab networks.
 
 ## Provider loopbacks and SIDs
 
@@ -68,9 +69,10 @@ its own route target (RT).
 | HOST-B1 | `192.168.10.10/24` | `192.168.10.1` | `172.31.102.11/32` |
 | HOST-B2 | `192.168.20.10/24` | `192.168.20.1` | `172.31.102.12/32` |
 
-Each test host uses its LAN gateway and owns its probe address as a local
-`/32`. Its CE routes that `/32` via the host's LAN IPv4 and uses the local
-PE as next hop for the opposite site's LAN and probe routes. On each PE,
+In the base topology, each test host uses its LAN gateway and owns its probe
+address as a local `/32`. In the planned VPN phase, its CE will route that
+`/32` via the host's LAN IPv4 and use the local PE as the next hop to the
+opposite site's LAN and probe routes. On each PE,
 tenant-scoped static routes point to the local CE for its LAN and probe
 prefixes. Export policy permits exactly those two local prefixes per VRF.
 Remote LAN and probe routes arrive over VPNv4. PE–CE transit networks stay

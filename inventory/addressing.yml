@@ -1,0 +1,17 @@
+# Runtime settings complement the addresses in devices.yml and links.yml.
+# Override the management subnet with MGMT_SUBNET before deployment.
+management:
+  subnet_ipv4: 10.254.250.0/27
+  interface: eth0
+  vrf: management
+  table: 1000
+
+mtu:
+  backbone: 1600
+  pe_ce: 1500
+  customer_lan: 1500
+
+# Interfaces are derived from the PE endpoints of the labeled access links.
+tenant_vrfs:
+  tenant-a: 1001
+  tenant-b: 1002

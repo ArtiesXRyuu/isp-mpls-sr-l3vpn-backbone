@@ -3,7 +3,7 @@
 | Part | Phase | Completion condition | Status |
 | --- | --- | --- | --- |
 | 01 | Project foundation and architecture | Device and link inventory, addressing, topology diagram, and acceptance criteria agree | Delivered |
-| 02 | Runtime qualification and base topology | Pin verified runtime artifacts and qualify a Linux target. Instantiate the fourteen devices and verify interface wiring and MTUs. | Planned |
+| 02 | Runtime qualification and base topology | Pin verified runtime artifacts and qualify a Linux target. Instantiate the fourteen devices and verify all base runtime acceptance checks. | Implemented, runtime blocked in cloud |
 | 03 | IS-IS underlay | Form six Level 2 adjacencies and verify loopback reachability and primary and alternate routes. | Planned |
 | 04 | MPLS/LDP transport | Establish six LDP sessions and verify label forwarding to both PE loopbacks. | Planned |
 | 05 | VPNv4 and customer access | Connect both sites for each tenant using MP-BGP, VRFs, and scoped static routes. Prove isolation with overlapping prefixes. | Planned |

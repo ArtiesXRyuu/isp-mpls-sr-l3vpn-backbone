@@ -34,9 +34,10 @@ which VRF imports those routes. The core transit routers hold provider
 reachability and MPLS forwarding entries. Customer access and LAN ports carry
 unlabeled IPv4.
 
-Data links use `eth1` and higher. Any `eth0` management attachment is outside
-the tested data path. PART 02 must qualify the management addressing and
-isolation strategy before running data-plane tests.
+Data links use `eth1` and higher. The base topology assigns `eth0` to a
+dedicated management VRF on an internal Docker bridge, with no forwarding
+between management and data planes. The [deployment guide](deployment.md)
+describes the isolation configuration and runtime checks.
 
 ## Design inputs
 

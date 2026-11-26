@@ -1,0 +1,9 @@
+# FRR also starts mgmtd, zebra and staticd through watchfrr.
+# The base lab relies on kernel-connected routes and host default gateways.
+bgpd=no
+isisd=no
+ldpd=no
+vtysh_enable=yes
+zebra_options="-A 127.0.0.1"
+mgmtd_options="-A 127.0.0.1"
+staticd_options="-A 127.0.0.1"

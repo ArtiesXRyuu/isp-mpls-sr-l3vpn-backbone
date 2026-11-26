@@ -5,10 +5,15 @@ Containerlab, FRRouting, Python, YAML, and Infrastructure as Code.
 
 ## Current status
 
-PART 01 defines the architecture, IPv4 allocation, intended topology, and
-acceptance criteria. The YAML inventories describe the design and serve as input
-for future tooling. Containerlab deployment, router configuration, and runtime
-tests are planned for later phases.
+PART 02 implements the base Containerlab topology and inventory-driven Linux
+configuration. Static validation passed. Full lab deployment and base runtime
+acceptance remain pending on an authorized Linux host. The LDP and SR-MPLS
+profiles describe later routing phases.
+
+Run `make validate` for static checks and follow the [deployment guide](docs/deployment.md)
+for preflight, deployment, neighbor tests, and teardown. The
+[qualification record](docs/runtime-qualification.md) lists the verified
+artifacts and the managed cloud host's limitations.
 
 ## Network design
 
@@ -38,4 +43,4 @@ space. Each transport profile uses the same topology and VPN design.
 | [Test plan](docs/test-plan.md) | Measurable design and runtime acceptance criteria |
 | [Roadmap](ROADMAP.md) | Ten development phases |
 | [Agent instructions](AGENTS.md) | Repository development and validation rules |
-| [PART 01 brief](development/prompts/part-01.md) | Original development instruction |
+| [PART 01 brief](development/prompts/part-01.md) and [PART 02 brief](development/prompts/part-02.md) | Original development instructions |

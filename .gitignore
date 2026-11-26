@@ -1,0 +1,33 @@
+# Python and local tools
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Generated artifacts and lab state
+/generated/
+/artifacts/
+/runtime/
+/clab-*/
+/test-results/
+*.pcap
+*.pcapng
+*.log
+
+# Local secrets and environment overrides
+.env
+.env.*
+!.env.example
+/secrets/
+*.key
+*.pem
+id_rsa
+id_ed25519
+
+# Editor and OS files
+*.swp
+*.tmp
+*~
+.DS_Store

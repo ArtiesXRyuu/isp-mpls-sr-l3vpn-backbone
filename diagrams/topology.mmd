@@ -1,0 +1,40 @@
+flowchart LR
+    subgraph A["Customer A"]
+        HA1["HOST-A1"]
+        CA1["CE-A1"]
+        CA2["CE-A2"]
+        HA2["HOST-A2"]
+    end
+    subgraph ISP["Provider AS 65000"]
+        PE1["PE1 (Ankara)"]
+        PE2["PE2 (Istanbul)"]
+        subgraph Primary["Primary backbone path"]
+            P1["P1"]
+            P2["P2"]
+        end
+        subgraph Alternate["Alternate backbone path"]
+            P3["P3"]
+            P4["P4"]
+        end
+    end
+    subgraph B["Customer B"]
+        HB1["HOST-B1"]
+        CB1["CE-B1"]
+        CB2["CE-B2"]
+        HB2["HOST-B2"]
+    end
+
+    PE1 ---|"eth1 / eth1"| P1
+    P1 ---|"eth2 / eth1"| P2
+    P2 ---|"eth2 / eth1"| PE2
+    PE1 ---|"eth2 / eth1"| P3
+    P3 ---|"eth2 / eth1"| P4
+    P4 ---|"eth2 / eth2"| PE2
+    PE1 ---|"eth3 / eth1"| CA1
+    CA1 ---|"eth2 / eth1"| HA1
+    PE2 ---|"eth3 / eth1"| CA2
+    CA2 ---|"eth2 / eth1"| HA2
+    PE1 ---|"eth4 / eth1"| CB1
+    CB1 ---|"eth2 / eth1"| HB1
+    PE2 ---|"eth4 / eth1"| CB2
+    CB2 ---|"eth2 / eth1"| HB2

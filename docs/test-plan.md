@@ -1,0 +1,38 @@
+# Acceptance test plan
+
+## PART 01 design checks
+
+| Check | Requirement | Acceptance criteria |
+| --- | --- | --- |
+| S01 | F01, N03 | YAML parses without duplicate mapping keys. Exactly 14 devices have unique canonical and runtime names. Role counts are 2 PEs, 4 Ps, 4 CEs, and 4 hosts. Site and tenant assignments match the architecture. |
+| S02 | F02, N03 | Exactly 14 bidirectional links have 28 unique device/interface endpoints. Six backbone links form two three-link paths between the PEs. Their internal nodes and links are disjoint, with costs 30 and 60. Removing any single backbone edge or core router leaves the PEs connected. |
+| S03 | F03, F04, F06, N03 | Endpoint IPv4s belong to their stated networks. Provider loopbacks, NETs, and SID indexes are unique. Duplicate address blocks occur only in isolated tenant contexts. Default gateways and unique probe addresses agree with the inventory. RD and RT assignments are unique at the intended scope. |
+| S04 | N03 | A Mermaid parser accepts the diagram. Its node set and oriented interface labels match all inventory endpoints. Local Markdown links, file references, and roadmap entries resolve. |
+| S05 | N01, N02, N04 | The design records upstream-backed version candidates, compatibility gates, and ignore rules for generated state and secrets. The diff contains only PART 01 deliverables. |
+
+## Future runtime checks
+
+Execute steady-state and failure checks independently in clean `ldp` and
+`sr-mpls` labs. Record the kernel, artifact versions and digests, profile,
+effective protocol timers, commands, timestamps, and evidence. Thresholds
+below are design targets. Runtime validation is scheduled in the
+[roadmap](../ROADMAP.md).
+
+| Check | Requirement | Acceptance criteria |
+| --- | --- | --- |
+| R01 | F01, N01, N02, N04 | All 14 nodes and 14 data links match the inventory. Verify every interface peer and IP, both VRF devices per PE, IPv4 forwarding, MPLS sysctls, and that test traffic has no management path. Customer IP MTU is 1500 and backbone interfaces have MTU of at least 1600. |
+| R02 | F02, F03 | Exactly six unique IS-IS adjacencies reach Level 2 Up. All 30 ordered provider loopback pairs are reachable. PE-to-PE lookups in both directions use the primary path before any fault. |
+| R03 | F04 | For `ldp`, exactly six unique LDP peer pairs are operational. Each PE has an installed LDP-based labeled path to the opposite PE loopback. SR signaling is disabled. |
+| R04 | F04 | For `sr-mpls`, six unique provider Prefix-SIDs are visible to each PE, counting its own. Both PEs resolve the remote loopback through the corresponding installed SR label. There are zero active LDP sessions. |
+| R05 | F05, F06 | One VPNv4 session is Established. Each PE originates four service NLRIs and learns four remote service NLRIs. Each PE installs exactly two imported service routes per VRF. The common LAN prefix from a given city exists in VPNv4 under two distinct RDs. Imported routes use only the tenant RT. Both profiles resolve the remote VPN next hop over their own transport. |
+| R06 | F04, F05, F06 | After warm-up, deliver 20 of 20 IPv4 ICMP probes in each direction for each same-tenant LAN pair. Capture a labeled packet from each tenant on the first backbone hop and match outer transport and inner VPN labels to the control and forwarding state. Deliver a 1500-byte IPv4 packet with DF set in each direction for each tenant. |
+| R07 | F06, N04 | Reach each remote same-tenant probe /32 before testing isolation. From every host, send 20 probes to the other tenant's unique probe /32 at the remote site and receive zero replies. Verify there is no route import for that probe and no cross-tenant data-plane delivery at the destination. |
+| R08 | F02, F07 | Fault one primary link or one primary transit router at a time, covering all three primary links and both primary transit routers in separate runs. Monitor all four directed same-tenant LAN flows with 100 ms probes. Within 15 seconds of each observed fault, recover each flow to 20 consecutive replies and verify the alternate path in both directions. Repeat R07 during alternate forwarding. |
+| R09 | F02, F07 | Restore each single fault and confirm both directions return to the primary path and pass R06 and R07. With both backbone paths broken at the same time, confirm neither tenant receives any of 20 intersite probe replies per direction. |
+| R10 | F08, F09, N03, N05 | Generate each profile twice from identical inputs and compare file hashes. Reject duplicate endpoints and invalid addressing. Exercise the profile suites through one documented entry point and produce machine-readable results with pass, fail, and skip statuses. Repeat the build and test on a clean supported host. |
+
+In failure tests, start the probes before applying a fault. Measure from the
+observed fault timestamp to the first reply in the qualifying recovery
+sequence. Collect route and interface evidence to distinguish continued
+reachability over the intended alternate path from management or local
+addressing shortcuts.

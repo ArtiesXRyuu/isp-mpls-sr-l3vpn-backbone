@@ -1,0 +1,36 @@
+flowchart LR
+    subgraph Ankara
+        HOST_A1["HOST-A1"]
+        CE_A1["CE-A1 · tenant A"]
+        PE1["PE1 · 10.255.0.1"]
+        HOST_B1["HOST-B1"]
+        CE_B1["CE-B1 · tenant B"]
+    end
+    subgraph Core["IS-IS and MPLS/LDP · AS 65000"]
+        P1
+        P2
+        P3
+        P4
+    end
+    subgraph Istanbul
+        PE2["PE2 · 10.255.0.2"]
+        CE_A2["CE-A2 · tenant A"]
+        HOST_A2["HOST-A2"]
+        CE_B2["CE-B2 · tenant B"]
+        HOST_B2["HOST-B2"]
+    end
+    PE1 --- P1
+    P1 --- P2
+    P2 --- PE2
+    PE1 --- P3
+    P3 --- P4
+    P4 --- PE2
+    PE1 --- CE_A1
+    CE_A1 --- HOST_A1
+    PE2 --- CE_A2
+    CE_A2 --- HOST_A2
+    PE1 --- CE_B1
+    CE_B1 --- HOST_B1
+    PE2 --- CE_B2
+    CE_B2 --- HOST_B2
+    PE1 -. "VPNv4 iBGP over loopbacks" .-> PE2

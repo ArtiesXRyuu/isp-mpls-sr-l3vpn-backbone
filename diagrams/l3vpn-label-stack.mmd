@@ -1,0 +1,12 @@
+flowchart LR
+    CE1["Ingress CE"]
+    PE1["Ingress PE · tenant lookup"]
+    P1["First P · transport swap"]
+    P2["Penultimate P · transport pop"]
+    PE2["Egress PE · VPN label to VRF"]
+    CE2["Destination CE"]
+    CE1 -->|"IPv4"| PE1
+    PE1 -->|"Outer LDP / Inner VPN"| P1
+    P1 -->|"Swapped LDP / Same VPN"| P2
+    P2 -->|"VPN label only"| PE2
+    PE2 -->|"IPv4 on tenant access port"| CE2

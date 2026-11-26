@@ -3,27 +3,28 @@
 PROFILE ?=
 profile_option = $(if $(PROFILE),--profile "$(PROFILE)")
 
-.PHONY: help validate validate-frr preflight deploy status test-base test-isis test-ldp destroy
+.PHONY: help validate validate-frr preflight deploy status test-base test-isis test-ldp test-l3vpn destroy
 
 help:
-	@printf '%s\n' 'Targets: validate validate-frr preflight deploy status test-base test-isis test-ldp destroy' \
-		'Deploy with PROFILE=base (default), PROFILE=isis, or PROFILE=ldp.'
+	@printf '%s\n' 'Targets: validate validate-frr preflight deploy status test-base test-isis test-ldp test-l3vpn destroy' \
+		'Deploy with PROFILE=base (default), PROFILE=isis, PROFILE=ldp, or PROFILE=ldp-vpn.'
 
 validate:
 	python3 scripts/validate_topology.py
-	python3 scripts/validate_ldp.py
+	python3 scripts/validate_l3vpn.py
 	python3 -m py_compile scripts/*.py
 	bash -n scripts/preflight.sh
 	sh -n configs/base/daemons
 	sh -n configs/isis/daemons
 	sh -n configs/ldp/daemons
+	sh -n configs/l3vpn/daemons
 	sh -n configs/ldp/start.sh
 	sh -n configs/ldp/network.sh
 	sh -n configs/base/network.sh
 	sh -n configs/hosts/gateway.sh
 
 validate-frr:
-	python3 scripts/validate_ldp.py --check-frr
+	python3 scripts/validate_l3vpn.py --check-frr
 
 preflight:
 	bash scripts/preflight.sh
@@ -42,6 +43,9 @@ test-isis:
 
 test-ldp:
 	python3 scripts/test_ldp.py $(profile_option)
+
+test-l3vpn:
+	python3 scripts/test_l3vpn.py $(profile_option)
 
 destroy:
 	python3 scripts/lab.py destroy $(profile_option)

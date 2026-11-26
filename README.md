@@ -7,16 +7,20 @@ Containerlab, FRRouting, Python, YAML, and Infrastructure as Code.
 
 PART 02 implements the base Containerlab topology and inventory-driven Linux
 configuration. PART 03 adds an IPv4 IS-IS Level 2 underlay for the six
-providers. Static checks and the pinned FRR integrated parser passed.
-Runtime acceptance for both parts remains open because the managed cloud
-host could not provide the required Docker and network privileges.
+providers. PART 04 adds traditional IPv4 MPLS/LDP transport for their
+loopbacks. Static checks and the pinned FRR integrated parser passed.
+Runtime acceptance for PART 02 through PART 04 remains open. The managed
+cloud host has rootless Docker, denied network namespace and raw socket
+operations, and a kernel built without MPLS support.
 
 Run `make validate` for static checks and `make validate-frr` for the
 integrated FRR parser. Use `make deploy PROFILE=base` and `make test-base`
-for base qualification, then `make deploy PROFILE=isis` and `make test-isis`
-for the underlay. Run `make preflight` first, and use `make status` and
-`make destroy` with the recorded deployment. See the [deployment guide](docs/deployment.md)
-and [PART 03 validation record](docs/isis-validation.md).
+for base qualification, then deploy and qualify `isis` with
+`make test-isis` and `ldp` with `make test-ldp`. Run `make preflight`
+first. Use `make status` and `make destroy` with the recorded deployment
+before switching profiles. See the [deployment guide](docs/deployment.md),
+[PART 03 validation record](docs/isis-validation.md), and
+[PART 04 validation record](docs/mpls-validation.md).
 
 ## Network design
 
@@ -30,7 +34,7 @@ space. Each transport profile uses the same topology and VPN design.
 | --- | --- | --- | --- | --- |
 | `base` | Directly connected IPv4 | None | None | Default |
 | `isis` | IS-IS Level 2 | None | None | Implemented |
-| `ldp` | IS-IS Level 2 | MPLS/LDP | MP-BGP VPNv4 | Planned |
+| `ldp` | IS-IS Level 2 | MPLS/LDP | Planned | Implemented transport |
 | `sr-mpls` | IS-IS Level 2 | SR-MPLS Prefix-SIDs | MP-BGP VPNv4 | Planned |
 
 ## Project references
@@ -41,12 +45,13 @@ space. Each transport profile uses the same topology and VPN design.
 | [Architecture](docs/architecture.md) | Device roles, paths, and isolation boundaries |
 | [Topology diagram](diagrams/topology.mmd) | Mermaid view of all fourteen links |
 | [IS-IS underlay](docs/isis-underlay.md) and [provider diagram](diagrams/isis-underlay.mmd) | Level 2 identities, link costs, and provider profile |
+| [MPLS/LDP transport](docs/mpls-ldp.md) and [label flow](diagrams/mpls-label-flow.mmd) | Router IDs, label policy, Linux data plane, and PHP |
 | [Device inventory](inventory/devices.yml) and [link inventory](inventory/links.yml) | Node identities, endpoint interfaces, and IP allocations |
 | [IPv4 addressing](docs/ip-addressing.md) | Provider and customer addresses, VRFs, and route policy |
-| [Protocols](docs/protocols.md) | IS-IS underlay, planned label transport and VPN control plane |
+| [Protocols](docs/protocols.md) | IS-IS, MPLS/LDP, and planned SR-MPLS and VPNv4 |
 | [Design decisions](docs/design-decisions.md) | Rationale and trade-offs |
 | [Compatibility](docs/compatibility.md) | Version candidates and runtime qualification gates |
 | [Test plan](docs/test-plan.md) | Measurable design and runtime acceptance criteria |
 | [Roadmap](ROADMAP.md) | Ten development phases |
 | [Agent instructions](AGENTS.md) | Repository development and validation rules |
-| [PART 01 brief](development/prompts/part-01.md), [PART 02 brief](development/prompts/part-02.md), and [PART 03 brief](development/prompts/part-03.md) | Original development instructions |
+| [PART 01 brief](development/prompts/part-01.md), [PART 02 brief](development/prompts/part-02.md), [PART 03 brief](development/prompts/part-03.md), and [PART 04 brief](development/prompts/part-04.md) | Original development instructions |

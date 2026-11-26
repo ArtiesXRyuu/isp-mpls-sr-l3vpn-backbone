@@ -18,6 +18,7 @@ from uuid import uuid4
 import yaml
 
 from validate_isis import PROFILES, apply_profile, provider_devices, validate_isis
+from validate_ldp import PLATFORM_LABELS, ldp_ports, validate_ldp
 from validate_topology import LAB, ROOT, load, management_subnet, read_design, require
 
 
@@ -155,8 +156,11 @@ def node_exec(node, *args, capture=False, data=None):
 
 def deploy(devices, links, settings, topology, lab_networks, *, profile):
     require(active() is None, "A deployment is already recorded. Run make status or make destroy.")
-    if profile == "isis":
+    if profile in ("isis", "ldp"):
         validate_isis(devices, links, settings)
+    if profile == "ldp":
+        validate_ldp(devices, links, topology)
+    mpls_ports = ldp_ports(links) if profile == "ldp" else {}
     apply_profile(topology, devices, profile)
     run("bash", str(ROOT / "scripts/preflight.sh"))
     subnet = checked_management(settings, lab_networks)
@@ -200,6 +204,9 @@ def deploy(devices, links, settings, topology, lab_networks, *, profile):
             if canonical in gateways:
                 node_exec(node, "sh", "-s", "--", *gateways[canonical],
                           data=(ROOT / "configs/hosts/gateway.sh").read_text())
+            if canonical in mpls_ports:
+                node_exec(node, "sh", "-s", "--", str(PLATFORM_LABELS), *mpls_ports[canonical],
+                          data=(ROOT / "configs/ldp/network.sh").read_text())
         if profile == "isis":
             for canonical, device in provider_devices(devices).items():
                 node = nodes[device["runtime_name"]]
@@ -207,6 +214,15 @@ def deploy(devices, links, settings, topology, lab_networks, *, profile):
                 # The image starts FRR before Containerlab and network.sh finish
                 # configuring data links. Replay only isisd's integrated config.
                 node_exec(node, "vtysh", "-d", "isisd", "-b")
+        if profile == "ldp":
+            providers = provider_devices(devices)
+            for device in providers.values():
+                node_exec(nodes[device["runtime_name"]], "touch", "/run/isp-mpls-ready")
+            for canonical, device in providers.items():
+                node = nodes[device["runtime_name"]]
+                for daemon in ("zebra", "mgmtd", "staticd", "isisd", "ldpd"):
+                    ready_router(node, canonical, daemon, attempts=120)
+                node_exec(node, "vtysh", "-b")
     except (ValueError, OSError, subprocess.SubprocessError):
         print("Deployment incomplete. Run make status and make destroy to inspect or clean owned resources.",
               file=sys.stderr)
@@ -254,8 +270,8 @@ def ip_addresses(node):
     }
 
 
-def ready_router(node, canonical, daemon="zebra"):
-    for _ in range(20):
+def ready_router(node, canonical, daemon="zebra", *, attempts=20):
+    for _ in range(attempts):
         version = subprocess.run(["docker", "exec", node["Id"], "vtysh", "-d", daemon, "-c", "show version"],
                                  text=True, capture_output=True)
         if version.returncode == 0 and re.search(r"FRRouting 10\.4\.1(?:[_\s]|$)", version.stdout):
@@ -266,7 +282,7 @@ def ready_router(node, canonical, daemon="zebra"):
     node_exec(node, "pidof", daemon, capture=True)
 
 
-def validate_node(node, canonical, device, interfaces, gateway, settings, subnet, *, expect_isis):
+def validate_node(node, canonical, device, interfaces, gateway, settings, subnet, *, expect_isis, expect_ldp):
     mgmt = settings["management"]
     links = {interface["ifname"]: interface for interface in json_ip(node, "-d", "link", "show")}
     addresses = ip_addresses(node)
@@ -317,16 +333,20 @@ def validate_node(node, canonical, device, interfaces, gateway, settings, subnet
     require(defaults == ([gateway] if gateway else []), f"{canonical}: unexpected main default route")
     require(not json_ip(node, "-6", "route", "show", "table", "main"),
             f"{canonical}: unexpected IPv6 forwarding path")
-    daemons = node_exec(node, "sh", "-c", "pidof ldpd bgpd || :", capture=True).strip()
-    require(not daemons, f"{canonical}: LDP or BGP is active")
+    bgpd = node_exec(node, "sh", "-c", "pidof bgpd || :", capture=True).strip()
+    require(not bgpd, f"{canonical}: BGP is active")
     isisd = node_exec(node, "sh", "-c", "pidof isisd || :", capture=True).strip()
     require(bool(isisd) == expect_isis, f"{canonical}: unexpected isisd process state")
+    ldpd = node_exec(node, "sh", "-c", "pidof ldpd || :", capture=True).strip()
+    require(bool(ldpd) == expect_ldp, f"{canonical}: unexpected ldpd process state")
     if gateway is None:
         ready_router(node, canonical)
     if expect_isis:
         for daemon in ("watchfrr", "mgmtd", "staticd"):
             node_exec(node, "pidof", daemon, capture=True)
         ready_router(node, canonical, "isisd")
+    if expect_ldp:
+        ready_router(node, canonical, "ldpd")
     return links
 
 
@@ -360,7 +380,7 @@ def test_base_network(state, devices, links, settings):
     require({cfg["Subnet"] for cfg in network["IPAM"]["Config"]} == {str(subnet)},
             "Docker management subnet differs from the deployment")
     interfaces, gateways = plan_interfaces(links, settings)
-    isis_providers = provider_devices(devices) if state["profile"] == "isis" else {}
+    isis_providers = provider_devices(devices) if state["profile"] in ("isis", "ldp") else {}
     device_links = {}
     for canonical, device in devices.items():
         node = nodes[device["runtime_name"]]
@@ -370,7 +390,8 @@ def test_base_network(state, devices, links, settings):
                 f"{canonical}: unexpected Docker network attachment")
         device_links[canonical] = validate_node(node, canonical, device, interfaces[canonical],
                                                 gateways.get(canonical), settings, subnet,
-                                                expect_isis=canonical in isis_providers)
+                                                expect_isis=canonical in isis_providers,
+                                                expect_ldp=canonical in isis_providers and state["profile"] == "ldp")
     macs = [device_links[end["device"]][end["interface"]]["address"]
             for link in links for end in link["endpoints"]]
     require(len(macs) == len(set(macs)) == 28, "Data interface MACs must be unique")

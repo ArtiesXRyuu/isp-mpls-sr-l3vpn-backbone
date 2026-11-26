@@ -1,0 +1,11 @@
+# FRR also starts mgmtd, zebra and staticd through watchfrr.
+# Only provider routers in the ldp profile use these daemons.
+bgpd=no
+isisd=yes
+ldpd=yes
+vtysh_enable=yes
+zebra_options="-A 127.0.0.1"
+mgmtd_options="-A 127.0.0.1"
+staticd_options="-A 127.0.0.1"
+isisd_options="-A 127.0.0.1"
+ldpd_options="-A 127.0.0.1"

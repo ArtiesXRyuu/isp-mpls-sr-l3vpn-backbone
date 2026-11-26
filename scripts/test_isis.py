@@ -2,6 +2,7 @@
 """Check steady-state IS-IS forwarding and a reversible primary-link fault."""
 
 from argparse import ArgumentParser
+from contextlib import contextmanager
 from ipaddress import IPv4Interface, IPv4Network
 from itertools import permutations
 import json
@@ -34,8 +35,7 @@ def wait_for(description, check):
     deadline = time.monotonic() + 60
     while True:
         try:
-            check()
-            return
+            return check()
         except (ValueError, KeyError, subprocess.CalledProcessError) as exc:
             if time.monotonic() >= deadline:
                 raise ValueError(f"{description}: {exc}") from exc
@@ -186,6 +186,20 @@ def ping_loopbacks(routers, providers, pairs, evidence_path):
             evidence.write(result)
 
 
+@contextmanager
+def primary_link_fault(routers, backbone, check_restored):
+    fault = next(link for link in backbone if link["backbone_path"] == "primary"
+                 and {end["device"] for end in link["endpoints"]} == {"P1", "P2"})
+    endpoint = next(end for end in fault["endpoints"] if end["device"] == "P1")
+    node, port = routers["P1"], endpoint["interface"]
+    try:
+        node_exec(node, "ip", "link", "set", "dev", port, "down")
+        yield
+    finally:
+        node_exec(node, "ip", "link", "set", "dev", port, "up")
+        check_restored()
+
+
 def test_isis(nodes, devices, links, runtime):
     providers = provider_devices(devices)
     routers = {name: nodes[device["runtime_name"]] for name, device in providers.items()}
@@ -206,17 +220,9 @@ def test_isis(nodes, devices, links, runtime):
 
     check_path("primary", "primary")
     print("PASS both PE directions use the primary path", flush=True)
-    fault = next(link for link in backbone if link["backbone_path"] == "primary"
-                 and {end["device"] for end in link["endpoints"]} == {"P1", "P2"})
-    endpoint = next(end for end in fault["endpoints"] if end["device"] == "P1")
-    node, port = routers["P1"], endpoint["interface"]
-    try:
-        node_exec(node, "ip", "link", "set", "dev", port, "down")
+    with primary_link_fault(routers, backbone, lambda: check_path("primary", "restored")):
         check_path("alternate", "alternate")
         print("PASS both PE directions forward over the alternate path during the primary link fault", flush=True)
-    finally:
-        node_exec(node, "ip", "link", "set", "dev", port, "up")
-        check_path("primary", "restored")
     print("PASS primary path restored and verified in both directions", flush=True)
 
 

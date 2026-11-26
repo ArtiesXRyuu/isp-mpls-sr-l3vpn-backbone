@@ -2,9 +2,10 @@
 
 PART 02 defines a fourteen-node Containerlab lab with point-to-point IPv4
 links, provider loopbacks, two tenant VRFs per PE, and customer host addressing.
-FRRouting runs its base daemons on the routers in both available profiles.
+FRRouting runs its base daemons on the routers in all available profiles.
 The `isis` profile adds the [IS-IS underlay](isis-underlay.md) on the six
-provider routers. LDP, VPNv4, and Segment Routing are scheduled for later phases.
+provider routers. The `ldp` profile adds [MPLS/LDP transport](mpls-ldp.md)
+to their underlay. VPNv4 and Segment Routing are scheduled for later phases.
 
 ## Prerequisites
 
@@ -40,6 +41,11 @@ checkout filesystem checked by preflight.
 first complete and destroy the base deployment. Then run
 `make deploy PROFILE=isis` and `make test-isis`, followed by `make destroy`.
 See the [IS-IS runtime workflow](isis-validation.md).
+
+After qualifying and tearing down the IS-IS deployment, run
+`make deploy PROFILE=ldp`, `make test-ldp`, and `make destroy`.
+The LDP test uses host `tcpdump` and `nsenter` to record labeled frames
+inside the owned provider namespaces. See the [MPLS/LDP runtime workflow](mpls-validation.md).
 
 ## Management overrides and scope
 

@@ -12,7 +12,7 @@ import yaml
 from validate_topology import ROOT, read_design, require
 
 
-PROFILES = ("base", "isis")
+PROFILES = ("base", "isis", "ldp")
 PROCESS = "CORE"
 LOOPBACK_METRIC = 0
 
@@ -31,10 +31,14 @@ def apply_profile(topology, devices, profile):
         return
     for device in provider_devices(devices).values():
         name = device["runtime_name"]
-        topology["topology"]["nodes"][name]["binds"] = [
+        node = topology["topology"]["nodes"][name]
+        node["binds"] = [
             f"configs/{profile}/daemons:/etc/frr/daemons:ro",
             f"configs/{profile}/{name}.conf:/etc/frr/frr.conf:ro",
         ]
+        if profile == "ldp":
+            node["binds"].append("configs/ldp/start.sh:/etc/frr/ldp-start.sh:ro")
+            node["cmd"] = "sh /etc/frr/ldp-start.sh"
 
 
 def read_config(path):
@@ -135,7 +139,7 @@ def check_frr_parser(image, paths):
              "exec vtysh -C -f /tmp/underlay.conf"],
             check=True, text=True, input=path.read_text(), timeout=60,
         )
-        print(f"PASS FRRouting 10.4.1 integrated configuration parser: {path.name}", flush=True)
+        print(f"PASS FRRouting 10.4.1 integrated configuration parser: {path.relative_to(ROOT)}", flush=True)
 
 
 if __name__ == "__main__":

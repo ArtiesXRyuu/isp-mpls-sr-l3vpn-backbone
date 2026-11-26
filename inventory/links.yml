@@ -1,0 +1,168 @@
+# Each link describes one wired pair of data interfaces.
+links:
+  - id: bb-pe1-p1
+    role: backbone
+    context: provider
+    subnet_ipv4: 10.0.0.0/31
+    backbone_path: primary
+    isis_metric: 10
+    endpoints:
+      - device: PE1
+        interface: eth1
+        ipv4: 10.0.0.0/31
+      - device: P1
+        interface: eth1
+        ipv4: 10.0.0.1/31
+  - id: bb-p1-p2
+    role: backbone
+    context: provider
+    subnet_ipv4: 10.0.0.2/31
+    backbone_path: primary
+    isis_metric: 10
+    endpoints:
+      - device: P1
+        interface: eth2
+        ipv4: 10.0.0.2/31
+      - device: P2
+        interface: eth1
+        ipv4: 10.0.0.3/31
+  - id: bb-p2-pe2
+    role: backbone
+    context: provider
+    subnet_ipv4: 10.0.0.4/31
+    backbone_path: primary
+    isis_metric: 10
+    endpoints:
+      - device: P2
+        interface: eth2
+        ipv4: 10.0.0.4/31
+      - device: PE2
+        interface: eth1
+        ipv4: 10.0.0.5/31
+  - id: bb-pe1-p3
+    role: backbone
+    context: provider
+    subnet_ipv4: 10.0.0.6/31
+    backbone_path: alternate
+    isis_metric: 20
+    endpoints:
+      - device: PE1
+        interface: eth2
+        ipv4: 10.0.0.6/31
+      - device: P3
+        interface: eth1
+        ipv4: 10.0.0.7/31
+  - id: bb-p3-p4
+    role: backbone
+    context: provider
+    subnet_ipv4: 10.0.0.8/31
+    backbone_path: alternate
+    isis_metric: 20
+    endpoints:
+      - device: P3
+        interface: eth2
+        ipv4: 10.0.0.8/31
+      - device: P4
+        interface: eth1
+        ipv4: 10.0.0.9/31
+  - id: bb-p4-pe2
+    role: backbone
+    context: provider
+    subnet_ipv4: 10.0.0.10/31
+    backbone_path: alternate
+    isis_metric: 20
+    endpoints:
+      - device: P4
+        interface: eth2
+        ipv4: 10.0.0.10/31
+      - device: PE2
+        interface: eth2
+        ipv4: 10.0.0.11/31
+  - id: access-ce-a1
+    role: pe_ce
+    context: tenant-a
+    subnet_ipv4: 172.16.0.0/30
+    endpoints:
+      - device: PE1
+        interface: eth3
+        ipv4: 172.16.0.1/30
+      - device: CE-A1
+        interface: eth1
+        ipv4: 172.16.0.2/30
+  - id: lan-host-a1
+    role: customer_lan
+    context: tenant-a
+    subnet_ipv4: 192.168.10.0/24
+    endpoints:
+      - device: CE-A1
+        interface: eth2
+        ipv4: 192.168.10.1/24
+      - device: HOST-A1
+        interface: eth1
+        ipv4: 192.168.10.10/24
+  - id: access-ce-a2
+    role: pe_ce
+    context: tenant-a
+    subnet_ipv4: 172.16.1.0/30
+    endpoints:
+      - device: PE2
+        interface: eth3
+        ipv4: 172.16.1.1/30
+      - device: CE-A2
+        interface: eth1
+        ipv4: 172.16.1.2/30
+  - id: lan-host-a2
+    role: customer_lan
+    context: tenant-a
+    subnet_ipv4: 192.168.20.0/24
+    endpoints:
+      - device: CE-A2
+        interface: eth2
+        ipv4: 192.168.20.1/24
+      - device: HOST-A2
+        interface: eth1
+        ipv4: 192.168.20.10/24
+  - id: access-ce-b1
+    role: pe_ce
+    context: tenant-b
+    subnet_ipv4: 172.16.0.0/30
+    endpoints:
+      - device: PE1
+        interface: eth4
+        ipv4: 172.16.0.1/30
+      - device: CE-B1
+        interface: eth1
+        ipv4: 172.16.0.2/30
+  - id: lan-host-b1
+    role: customer_lan
+    context: tenant-b
+    subnet_ipv4: 192.168.10.0/24
+    endpoints:
+      - device: CE-B1
+        interface: eth2
+        ipv4: 192.168.10.1/24
+      - device: HOST-B1
+        interface: eth1
+        ipv4: 192.168.10.10/24
+  - id: access-ce-b2
+    role: pe_ce
+    context: tenant-b
+    subnet_ipv4: 172.16.1.0/30
+    endpoints:
+      - device: PE2
+        interface: eth4
+        ipv4: 172.16.1.1/30
+      - device: CE-B2
+        interface: eth1
+        ipv4: 172.16.1.2/30
+  - id: lan-host-b2
+    role: customer_lan
+    context: tenant-b
+    subnet_ipv4: 192.168.20.0/24
+    endpoints:
+      - device: CE-B2
+        interface: eth2
+        ipv4: 192.168.20.1/24
+      - device: HOST-B2
+        interface: eth1
+        ipv4: 192.168.20.10/24

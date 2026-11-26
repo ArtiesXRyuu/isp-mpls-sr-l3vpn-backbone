@@ -1,0 +1,85 @@
+# Design inventory. Runtime names and interface bindings will be qualified in PART 02.
+provider_asn: 65000
+devices:
+  PE1:
+    runtime_name: pe1
+    role: provider_edge
+    site: Ankara
+    loopback_ipv4: 10.255.0.1/32
+    isis_net: '49.0001.0000.0000.0001.00'
+    sr_prefix_sid_index: 1
+  PE2:
+    runtime_name: pe2
+    role: provider_edge
+    site: Istanbul
+    loopback_ipv4: 10.255.0.2/32
+    isis_net: '49.0001.0000.0000.0002.00'
+    sr_prefix_sid_index: 2
+  P1:
+    runtime_name: p1
+    role: provider_core
+    loopback_ipv4: 10.255.0.11/32
+    isis_net: '49.0001.0000.0000.0011.00'
+    sr_prefix_sid_index: 11
+  P2:
+    runtime_name: p2
+    role: provider_core
+    loopback_ipv4: 10.255.0.12/32
+    isis_net: '49.0001.0000.0000.0012.00'
+    sr_prefix_sid_index: 12
+  P3:
+    runtime_name: p3
+    role: provider_core
+    loopback_ipv4: 10.255.0.13/32
+    isis_net: '49.0001.0000.0000.0013.00'
+    sr_prefix_sid_index: 13
+  P4:
+    runtime_name: p4
+    role: provider_core
+    loopback_ipv4: 10.255.0.14/32
+    isis_net: '49.0001.0000.0000.0014.00'
+    sr_prefix_sid_index: 14
+  CE-A1:
+    runtime_name: ce-a1
+    role: customer_edge
+    site: Ankara
+    tenant: A
+  HOST-A1:
+    runtime_name: host-a1
+    role: test_host
+    site: Ankara
+    tenant: A
+    probe_ipv4: 172.31.101.11/32
+  CE-A2:
+    runtime_name: ce-a2
+    role: customer_edge
+    site: Istanbul
+    tenant: A
+  HOST-A2:
+    runtime_name: host-a2
+    role: test_host
+    site: Istanbul
+    tenant: A
+    probe_ipv4: 172.31.101.12/32
+  CE-B1:
+    runtime_name: ce-b1
+    role: customer_edge
+    site: Ankara
+    tenant: B
+  HOST-B1:
+    runtime_name: host-b1
+    role: test_host
+    site: Ankara
+    tenant: B
+    probe_ipv4: 172.31.102.11/32
+  CE-B2:
+    runtime_name: ce-b2
+    role: customer_edge
+    site: Istanbul
+    tenant: B
+  HOST-B2:
+    runtime_name: host-b2
+    role: test_host
+    site: Istanbul
+    tenant: B
+    probe_ipv4: 172.31.102.12/32

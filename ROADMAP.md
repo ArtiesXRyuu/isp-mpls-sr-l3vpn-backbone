@@ -1,0 +1,14 @@
+# Development roadmap
+
+| Part | Phase | Completion condition | Status |
+| --- | --- | --- | --- |
+| 01 | Project foundation and architecture | Device and link inventory, addressing, topology diagram, and acceptance criteria agree | Delivered |
+| 02 | Runtime qualification and base topology | Pin verified runtime artifacts and qualify a Linux target. Instantiate the fourteen devices and verify interface wiring and MTUs. | Planned |
+| 03 | IS-IS underlay | Form six Level 2 adjacencies and verify loopback reachability and primary and alternate routes. | Planned |
+| 04 | MPLS/LDP transport | Establish six LDP sessions and verify label forwarding to both PE loopbacks. | Planned |
+| 05 | VPNv4 and customer access | Connect both sites for each tenant using MP-BGP, VRFs, and scoped static routes. Prove isolation with overlapping prefixes. | Planned |
+| 06 | SR-MPLS transport | Validate Prefix-SID forwarding and VPNv4 next-hop resolution using only SR transport labels. | Planned |
+| 07 | Resilience and failure testing | Measure link and intermediate-router failover and verify restoration without losing isolation. | Planned |
+| 08 | Inventory-driven generation | Render deterministic topology and configuration from validated YAML with explicit profile selection. | Planned |
+| 09 | Automated validation | Run inventory, protocol, forwarding, isolation, and failure checks with reproducible results. | Planned |
+| 10 | Reproducibility and project release | Rebuild from a clean target using pinned artifacts and publish instructions and measured results. | Planned |

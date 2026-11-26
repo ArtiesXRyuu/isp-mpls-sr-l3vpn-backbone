@@ -1,9 +1,10 @@
-# Deploy the base lab
+# Deploy the lab
 
 PART 02 defines a fourteen-node Containerlab lab with point-to-point IPv4
 links, provider loopbacks, two tenant VRFs per PE, and customer host addressing.
-FRRouting runs its base daemons on the routers. IS-IS, LDP, VPNv4, and Segment
-Routing are reserved for later phases.
+FRRouting runs its base daemons on the routers in both available profiles.
+The `isis` profile adds the [IS-IS underlay](isis-underlay.md) on the six
+provider routers. LDP, VPNv4, and Segment Routing are scheduled for later phases.
 
 ## Prerequisites
 
@@ -21,7 +22,7 @@ daemon throughout the lab lifecycle.
 ```sh
 make validate
 make preflight
-make deploy
+make deploy PROFILE=base
 make status
 make test-base
 make destroy
@@ -34,6 +35,11 @@ and failed prerequisites. Use `CLAB_BIN=/path/to/containerlab` if the executable
 is outside `PATH`. Keep that value available for teardown. Ensure the Docker
 data filesystem can hold the image and lab state if it differs from the
 checkout filesystem checked by preflight.
+
+`make deploy` defaults to `base`. To qualify PART 03 on the same host,
+first complete and destroy the base deployment. Then run
+`make deploy PROFILE=isis` and `make test-isis`, followed by `make destroy`.
+See the [IS-IS runtime workflow](isis-validation.md).
 
 ## Management overrides and scope
 
@@ -62,13 +68,15 @@ bridge. The topology publishes no host service ports.
 
 ## Status, tests, and cleanup
 
-`make status` shows the presence and state of the recorded deployment's
-containers and management network. `make test-base` fails if any node or
+`make status` shows the active profile and the state of the recorded
+deployment's containers and management network. `make test-base` requires
+the `base` profile and fails if any node or
 interface is missing, a VRF or address differs, a probe reaches the wrong peer,
 or the management isolation checks fail. See the [base acceptance matrix](test-plan.md#part-02-base-acceptance).
 
 Lifecycle commands serialize operations in a checkout. The local
-`runtime/active.json` records the owning Docker daemon and deployment. Keep
+`runtime/active.json` records the owning Docker daemon, deployment, and profile.
+Older deployment records are treated as `base`. Keep
 this file and the rendered topology until cleanup finishes. When deployment
 stops partway, inspect with `make status`, then use `make destroy` before
 retrying. Teardown checks exact container names, the topology path, and

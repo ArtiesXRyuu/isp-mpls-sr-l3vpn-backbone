@@ -1,13 +1,12 @@
-# Planned protocols
+# Routing protocols
 
 ## IS-IS underlay
 
-Run a single Level 2 area `49.0001` on the six provider routers. Use
-point-to-point circuits on the six backbone Ethernet links, wide metrics, and
-passive provider IPv4 loopbacks. Restrict the IGP to provider infrastructure.
-Symmetric primary and alternate costs provide deterministic routing after SPF.
-Qualify adjacency timers during runtime bring-up and report the effective
-settings with convergence results.
+The [IS-IS profile](isis-underlay.md) configures a single Level 2 area
+`49.0001` on the six provider routers with point-to-point circuits, wide
+metrics, and passive provider IPv4 loopbacks. Symmetric primary and alternate
+costs provide deterministic routing after SPF. Qualify adjacency timers
+during runtime bring-up and report effective settings with convergence results.
 
 ## MPLS transport profiles
 

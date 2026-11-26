@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Run the PART 02 lab through a local Docker daemon and Containerlab."""
+"""Run the lab through a local Docker daemon and Containerlab."""
 
+from argparse import ArgumentParser
 from collections import defaultdict
 from contextlib import contextmanager
 import fcntl
@@ -16,6 +17,7 @@ from uuid import uuid4
 
 import yaml
 
+from validate_isis import PROFILES, apply_profile, provider_devices, validate_isis
 from validate_topology import LAB, ROOT, load, management_subnet, read_design, require
 
 
@@ -79,11 +81,16 @@ def locked():
         yield
 
 
-def active():
+def active(expected_profile=None):
     if not ACTIVE.exists():
         return None
     state = json.loads(ACTIVE.read_text())
     require(re.fullmatch(r"[0-9a-f]{32}", state["token"]), "Invalid deployment token")
+    # PART 02 deployment records predate profile selection.
+    state.setdefault("profile", "base")
+    require(state["profile"] in PROFILES, f"Unknown recorded profile {state['profile']}")
+    require(expected_profile is None or expected_profile == state["profile"],
+            f"Recorded deployment uses profile {state['profile']}, expected {expected_profile}")
     require(state["daemon"] == output("docker", "info", "--format", "{{.ID}}"),
             "Select the Docker daemon used to deploy this lab")
     return state
@@ -146,8 +153,11 @@ def node_exec(node, *args, capture=False, data=None):
     return run("docker", "exec", "-i", node["Id"], *args, capture=capture, data=data).stdout
 
 
-def deploy(devices, links, settings, topology, lab_networks):
+def deploy(devices, links, settings, topology, lab_networks, *, profile):
     require(active() is None, "A deployment is already recorded. Run make status or make destroy.")
+    if profile == "isis":
+        validate_isis(devices, links, settings)
+    apply_profile(topology, devices, profile)
     run("bash", str(ROOT / "scripts/preflight.sh"))
     subnet = checked_management(settings, lab_networks)
     names = list(topology["topology"]["nodes"])
@@ -156,7 +166,8 @@ def deploy(devices, links, settings, topology, lab_networks):
     run("docker", "pull", image)
 
     token = uuid4().hex
-    state = {"token": token, "daemon": output("docker", "info", "--format", "{{.ID}}"), "nodes": names}
+    state = {"token": token, "daemon": output("docker", "info", "--format", "{{.ID}}"),
+             "nodes": names, "profile": profile}
     path = topology_path(state)
     path.parent.mkdir()
     topology["mgmt"].update({"network": network_name(state), "ipv4-subnet": subnet})
@@ -189,11 +200,18 @@ def deploy(devices, links, settings, topology, lab_networks):
             if canonical in gateways:
                 node_exec(node, "sh", "-s", "--", *gateways[canonical],
                           data=(ROOT / "configs/hosts/gateway.sh").read_text())
+        if profile == "isis":
+            for canonical, device in provider_devices(devices).items():
+                node = nodes[device["runtime_name"]]
+                ready_router(node, canonical, "isisd")
+                # The image starts FRR before Containerlab and network.sh finish
+                # configuring data links. Replay only isisd's integrated config.
+                node_exec(node, "vtysh", "-d", "isisd", "-b")
     except (ValueError, OSError, subprocess.SubprocessError):
         print("Deployment incomplete. Run make status and make destroy to inspect or clean owned resources.",
               file=sys.stderr)
         raise
-    print("Base configuration applied. Run make test-base to verify forwarding and isolation.")
+    print(f"Profile {profile} configured. Run make test-{profile} to verify forwarding and isolation.")
 
 
 def status(state):
@@ -201,6 +219,7 @@ def status(state):
         print("No deployment recorded in this checkout.")
         return
     nodes, network = owned(state)
+    print(f"Profile: {state['profile']}")
     for name in state["nodes"]:
         print(f"{name:9} {nodes[name]['State']['Status'] if name in nodes else 'missing'}")
     print(f"Management network: {network['Name'] if network else 'missing'}")
@@ -221,7 +240,7 @@ def destroy(state):
         # Docker refuses to delete networks still attached to any container.
         run("docker", "network", "rm", network["Id"])
     ACTIVE.unlink()
-    print(f"Removed this deployment. Generated files are retained in {topology_path(state).parent}.")
+    print(f"Removed the {state['profile']} deployment. Generated files are retained in {topology_path(state).parent}.")
 
 
 def json_ip(node, *args):
@@ -235,19 +254,19 @@ def ip_addresses(node):
     }
 
 
-def ready_router(node, canonical):
+def ready_router(node, canonical, daemon="zebra"):
     for _ in range(20):
-        version = subprocess.run(["docker", "exec", node["Id"], "vtysh", "-c", "show version"],
+        version = subprocess.run(["docker", "exec", node["Id"], "vtysh", "-d", daemon, "-c", "show version"],
                                  text=True, capture_output=True)
         if version.returncode == 0 and re.search(r"FRRouting 10\.4\.1(?:[_\s]|$)", version.stdout):
             break
         time.sleep(0.5)
     else:
-        raise ValueError(f"{canonical}: FRRouting 10.4.1 did not become ready: {version.stderr.strip()}")
-    node_exec(node, "pidof", "zebra", capture=True)
+        raise ValueError(f"{canonical}: FRRouting 10.4.1 {daemon} did not become ready: {version.stderr.strip()}")
+    node_exec(node, "pidof", daemon, capture=True)
 
 
-def validate_node(node, canonical, device, interfaces, gateway, settings, subnet):
+def validate_node(node, canonical, device, interfaces, gateway, settings, subnet, *, expect_isis):
     mgmt = settings["management"]
     links = {interface["ifname"]: interface for interface in json_ip(node, "-d", "link", "show")}
     addresses = ip_addresses(node)
@@ -298,10 +317,16 @@ def validate_node(node, canonical, device, interfaces, gateway, settings, subnet
     require(defaults == ([gateway] if gateway else []), f"{canonical}: unexpected main default route")
     require(not json_ip(node, "-6", "route", "show", "table", "main"),
             f"{canonical}: unexpected IPv6 forwarding path")
-    daemons = node_exec(node, "sh", "-c", "pidof isisd ldpd bgpd || :", capture=True).strip()
-    require(not daemons, f"{canonical}: an out-of-scope routing daemon is active")
+    daemons = node_exec(node, "sh", "-c", "pidof ldpd bgpd || :", capture=True).strip()
+    require(not daemons, f"{canonical}: LDP or BGP is active")
+    isisd = node_exec(node, "sh", "-c", "pidof isisd || :", capture=True).strip()
+    require(bool(isisd) == expect_isis, f"{canonical}: unexpected isisd process state")
     if gateway is None:
         ready_router(node, canonical)
+    if expect_isis:
+        for daemon in ("watchfrr", "mgmtd", "staticd"):
+            node_exec(node, "pidof", daemon, capture=True)
+        ready_router(node, canonical, "isisd")
     return links
 
 
@@ -324,8 +349,7 @@ def verify_link(link, nodes, device_links, devices):
                 f"{name}:{port}: resolved a different peer MAC for {peer_ip}")
 
 
-def test_base(state, devices, links, settings):
-    require(state is not None, "No deployment recorded. Run make deploy first.")
+def test_base_network(state, devices, links, settings):
     nodes, network = owned(state)
     require(len(nodes) == 14 and all(node["State"]["Running"] for node in nodes.values()),
             "Expected fourteen running lab nodes")
@@ -336,6 +360,7 @@ def test_base(state, devices, links, settings):
     require({cfg["Subnet"] for cfg in network["IPAM"]["Config"]} == {str(subnet)},
             "Docker management subnet differs from the deployment")
     interfaces, gateways = plan_interfaces(links, settings)
+    isis_providers = provider_devices(devices) if state["profile"] == "isis" else {}
     device_links = {}
     for canonical, device in devices.items():
         node = nodes[device["runtime_name"]]
@@ -344,7 +369,8 @@ def test_base(state, devices, links, settings):
                 IPv4Address(attached[network["Name"]]["IPAddress"]) in subnet,
                 f"{canonical}: unexpected Docker network attachment")
         device_links[canonical] = validate_node(node, canonical, device, interfaces[canonical],
-                                                gateways.get(canonical), settings, subnet)
+                                                gateways.get(canonical), settings, subnet,
+                                                expect_isis=canonical in isis_providers)
     macs = [device_links[end["device"]][end["interface"]]["address"]
             for link in links for end in link["endpoints"]]
     require(len(macs) == len(set(macs)) == 28, "Data interface MACs must be unique")
@@ -361,10 +387,19 @@ def test_base(state, devices, links, settings):
         )
         require(blocked.returncode == 1, f"{canonical}: management isolation probe did not fail as expected")
     print("PASS 14 running nodes, 28 interfaces, addressing, VRF/MTU/forwarding, management isolation, "
-          "FRR version and daemon scope, and 28 directed neighbor probes with peer MAC checks")
+          "FRR version and daemon scope, and 28 directed neighbor probes with peer MAC checks", flush=True)
+    return nodes
 
 
-def main(action):
+def prepare_test(profile):
+    state = active(profile)
+    require(state is not None, f"No deployment recorded. Run make deploy PROFILE={profile} first.")
+    devices, links, settings, _, _ = read_design()
+    nodes = test_base_network(state, devices, links, settings)
+    return nodes, devices, links, topology_path(state).parent
+
+
+def main(action, profile):
     local_docker()
     if action == "check-management":
         _, _, settings, _, allocations = read_design()
@@ -372,22 +407,22 @@ def main(action):
         return
     with locked():
         if action == "deploy":
-            deploy(*read_design())
-        elif action == "status":
-            status(active())
-        elif action == "destroy":
-            destroy(active())
-        elif action == "test-base":
-            devices, links, settings, _, _ = read_design()
-            test_base(active(), devices, links, settings)
+            deploy(*read_design(), profile=profile or "base")
+        elif action in ("status", "destroy"):
+            (status if action == "status" else destroy)(active(profile))
         else:
-            raise ValueError(f"Unknown operation {action}")
+            require(profile in (None, "base"), "test-base requires profile base")
+            prepare_test("base")
 
 
 if __name__ == "__main__":
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=("deploy", "status", "destroy", "test-base", "check-management"))
+    parser.add_argument("--profile", choices=PROFILES)
+    args = parser.parse_args()
     try:
-        main(sys.argv[1])
-    except (ValueError, KeyError, IndexError, OSError, subprocess.SubprocessError, yaml.YAMLError) as exc:
+        main(args.action, args.profile)
+    except (ValueError, KeyError, IndexError, TypeError, OSError, subprocess.SubprocessError, yaml.YAMLError) as exc:
         if isinstance(exc, subprocess.CalledProcessError) and exc.stderr:
             print(exc.stderr.strip(), file=sys.stderr)
         sys.exit(f"FAIL {exc}")

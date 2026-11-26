@@ -1,0 +1,16 @@
+flowchart LR
+    subgraph CORE["CORE · Area 49.0001 · IPv4 Level 2"]
+        direction LR
+        PE1["PE1<br/>10.255.0.1/32"]
+        P1["P1<br/>10.255.0.11/32"]
+        P2["P2<br/>10.255.0.12/32"]
+        PE2["PE2<br/>10.255.0.2/32"]
+        P3["P3<br/>10.255.0.13/32"]
+        P4["P4<br/>10.255.0.14/32"]
+    end
+    PE1 ---|"eth1 / eth1 · 10"| P1
+    P1 ---|"eth2 / eth1 · 10"| P2
+    P2 ---|"eth2 / eth1 · 10"| PE2
+    PE1 ---|"eth2 / eth1 · 20"| P3
+    P3 ---|"eth2 / eth1 · 20"| P4
+    P4 ---|"eth2 / eth2 · 20"| PE2

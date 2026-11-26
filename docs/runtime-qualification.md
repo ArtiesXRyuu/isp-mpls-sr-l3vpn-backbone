@@ -29,13 +29,16 @@ the same image's networking tools.
 | NOT RUN | Namespace mutation probes | Veth, VRF, IPv4 forwarding, MPLS label routing and MPLS IP encapsulation require an authorized network namespace. |
 | NOT RUN | Full deployment and base runtime suite | Host compatibility gates prevented creating the fourteen-node lab. Interface wiring, VRF-scoped probes, management isolation, and teardown of a deployed lab remain unverified. |
 
-## PART 03 entry conditions
+## Runtime qualification order
 
-Run `make preflight`, `make deploy`, and `make test-base` on the authorized
+Run `make preflight`, `make deploy PROFILE=base`, and `make test-base` on the authorized
 target. The preflight checks the behavior of the MPLS router and IP tunnel
 features regardless of whether the target kernel builds them in or provides
 `mpls_router` and `mpls_iptunnel` as modules. If the kernel does not expose the
 needed features, have the host administrator select or configure a compatible
 kernel and repeat preflight. Verify resource cleanup with `make destroy`
 and repeat the deployment from its tracked inputs. Keep the software versions
-and observed results with the acceptance record.
+and observed results with the acceptance record. Once the base criteria pass
+and its resources are removed, use the [PART 03 workflow](isis-validation.md)
+to qualify the IS-IS deployment separately. PART 02 and PART 03 runtime
+acceptance remain open.

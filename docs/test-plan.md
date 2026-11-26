@@ -12,7 +12,7 @@
 
 ## PART 02 base acceptance
 
-Run the checks on an authorized Linux amd64 host using the
+Run the checks with `PROFILE=base` on an authorized Linux amd64 host using the
 [deployment workflow](deployment.md).
 
 | Check | Acceptance criteria |
@@ -22,6 +22,22 @@ Run the checks on an authorized Linux amd64 host using the
 | B03 | The test runs twenty-eight directed directly connected probes over the fourteen data links, with the PE access probes bound to the tenant VRF. Each neighbor MAC matches the expected peer. |
 | B04 | Each test host can reach the PE1 management address from its management VRF and fails to reach it from its data port. Every node has the expected management and data routing policies and a sole attachment to the project's internal Docker bridge. |
 | B05 | Only the owned lab resources are removed by `make destroy`. The scripts report no recorded deployment afterward and the next deployment can start from the tracked topology. |
+
+## PART 03 IS-IS acceptance
+
+Qualify PART 02 first. Deploy `PROFILE=isis` and record the results using
+the [IS-IS validation workflow](isis-validation.md).
+
+| Check | Acceptance criteria |
+| --- | --- |
+| I01 | Static validation finds six provider configurations and NETs, correct passive /32s, six symmetric links and twelve Level 2 wide-metric endpoints, and no IS-IS on management or tenant interfaces. The pinned FRR integrated parser accepts all six configurations. |
+| I02 | The shared base network checks pass in the IS-IS profile. Zebra, mgmtd, staticd, watchfrr, and isisd run on the six providers. The CEs and hosts have no isisd. LDP, BGP, and Segment Routing remain disabled. |
+| I03 | Six unique Level 2 adjacencies are Up, with matching directed records at both endpoints. Every provider sees all six LSP origins and an IPv4 SPF tree. |
+| I04 | All 30 directed pings use the provider source loopback. Every remote loopback is selected and installed through IS-IS, and FRR's next hops and interfaces match the Linux FIB. |
+| I05 | The normal sourced PE lookups and pings use the primary gateways in both directions. The selected FRR loopback metric is 30. |
+| I06 | The LSDB, IS-IS RIB and FIB contain only provider infrastructure prefixes. The management VRF remains reachable from management, the main table prohibits the management subnet, and data-port probes cannot reach it. |
+| I07 | Bringing down P1's port to P2 switches both PE directions to the alternate gateways with FRR metric 60. Source-loopback pings pass. When the link is restored, normal routing and pings recover in both directions. |
+| I08 | Teardown removes the owned deployment and status reports an empty state. Record all observed results and keep acceptance open for blocked or unexecuted checks. |
 
 ## Future runtime checks
 

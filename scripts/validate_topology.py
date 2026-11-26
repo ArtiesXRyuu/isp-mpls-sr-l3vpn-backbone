@@ -159,7 +159,7 @@ def read_design():
 
 
 def validate_references():
-    docs = [*ROOT.glob("*.md"), *ROOT.glob("docs/*.md")]
+    docs = [*ROOT.glob("*.md"), *ROOT.glob("docs/*.md"), *ROOT.glob("development/prompts/*.md")]
     count = 0
     for doc in docs:
         for target in re.findall(r"\]\(([^)]+)\)", doc.read_text()):

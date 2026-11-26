@@ -24,15 +24,15 @@ forwarding equivalence class (FEC) for each remote PE loopback follows the
 active IS-IS route. The implemented profile allocates and accepts labels
 only for provider /32s. See the [MPLS/LDP configuration and data plane](mpls-ldp.md).
 
-In `sr-mpls`, use a common SRGB and the unique index on each provider
-loopback. IS-IS carries the SR information. The selected shortest path to
-the remote PE determines the forwarding path for its node segment. The
-[compatibility gates](compatibility.md) cover FRRouting's installation of
-the SR transport and MP-BGP VPNv4 next-hop recursion.
+The [`sr-mpls` profile](segment-routing.md) uses a common SRGB and the
+unique index on each provider loopback. IS-IS carries the SR information.
+The selected shortest path to the remote PE determines forwarding for
+its Node-SID. The [compatibility gates](compatibility.md) cover SR
+installation and MP-BGP VPNv4 next-hop recursion.
 
 ## MP-BGP L3VPN
 
-The [`ldp-vpn` profile](l3vpn-services.md) peers PE1 and PE2 over their
+The [`ldp-vpn` and `sr-mpls` profiles](l3vpn-services.md) peer PE1 and PE2 over their
 loopbacks in AS 65000 and activates only the IPv4 VPN peer address family.
 Each PE exports only the local LAN and test probe routes
 from each VRF, with that VRF's RD, RT, service label, and the PE loopback

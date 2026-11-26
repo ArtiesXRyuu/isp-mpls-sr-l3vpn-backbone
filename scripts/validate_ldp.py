@@ -10,20 +10,12 @@ import sys
 
 import yaml
 
-from validate_isis import apply_profile, backbone_links, check_frr_parser, provider_devices, validate_isis
+from validate_isis import (PLATFORM_LABELS, apply_profile, backbone_links, backbone_ports,
+                           check_frr_parser, provider_devices, validate_isis)
 from validate_topology import ROOT, read_design, require
 
 
-PLATFORM_LABELS = 65536
 FEC_ACL = "CORE-LDP"
-
-
-def ldp_ports(links):
-    ports = {}
-    for link in backbone_links(links):
-        for endpoint in link["endpoints"]:
-            ports.setdefault(endpoint["device"], []).append(endpoint["interface"])
-    return {name: sorted(interfaces) for name, interfaces in ports.items()}
 
 
 def daemon_lines(path):
@@ -34,7 +26,7 @@ def validate_ldp(devices, links, topology):
     providers = provider_devices(devices)
     identities = {name: str(IPv4Interface(device["loopback_ipv4"]).ip)
                   for name, device in providers.items()}
-    ports = ldp_ports(links)
+    ports = backbone_ports(links)
     edges = {frozenset(endpoint["device"] for endpoint in link["endpoints"]) for link in backbone_links(links)}
     require(len(providers) == len(set(identities.values())) == len(edges) == 6
             and ports == {name: ["eth1", "eth2"] for name in providers},

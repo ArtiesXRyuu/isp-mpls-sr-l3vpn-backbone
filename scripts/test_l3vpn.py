@@ -2,7 +2,7 @@
 """Verify VPNv4 service routes, labeled forwarding, and tenant isolation."""
 
 from argparse import ArgumentParser
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from ipaddress import IPv4Network
 from itertools import permutations
 import json
@@ -19,13 +19,13 @@ import yaml
 from lab import json_ip, local_docker, locked, node_exec, prepare_test
 from mpls_capture import (CaptureUnavailable, capture, correlate_captures, echo_requests,
                           namespace_command)
+from mpls_forwarding import (FIRST_DYNAMIC_LABEL, IMPLICIT_NULL, linux_hops, neighbors_on_wire,
+                             transport_paths, verify_kernel_scope)
 from test_isis import (address, ping_loopbacks, primary_link_fault, show, verify_pe_paths,
                        verify_steady_state, wait_for, write_evidence)
-from test_ldp import (FIRST_DYNAMIC_LABEL, IMPLICIT_NULL, linux_hops, neighbors_on_wire,
-                      transport_paths, verify_kernel_scope, verify_label_tables, verify_sessions)
-from validate_isis import backbone_links, provider_devices
+from test_ldp import verify_label_tables, verify_sessions
+from validate_isis import PLATFORM_LABELS, backbone_links, provider_devices
 from validate_l3vpn import PES, VPN_PROFILE, opposite_pe, read_services, site_routes
-from validate_ldp import PLATFORM_LABELS
 from validate_topology import ROOT, load, require
 
 
@@ -109,14 +109,14 @@ def verify_service_lfib(pe, vrf, label, frr_lfib, linux_lfib):
             f"{pe}: Linux VPN label {label} does not pop into {vrf}")
 
 
-def verify_vrf_routes(routers, nodes, devices, sites, settings, service_labels, wire, flows, evidence):
+def verify_vrf_routes(routers, nodes, devices, sites, settings, service_labels, wire, flows, evidence, transport):
     for pe in PES:
         node = routers[pe]
         remote_pe = opposite_pe(pe)
         outgoing_port, first_router, outer = flows[pe, remote_pe]
         gateway = wire[pe][outgoing_port][1]
         require(wire[pe][outgoing_port][0] == first_router and outer >= FIRST_DYNAMIC_LABEL,
-                f"{pe}: VPN traffic requires a resolved LDP transport label")
+                f"{pe}: VPN traffic requires a resolved {transport} label")
         frr_lfib = show(node, "show mpls table")
         linux_lfib = json_ip(node, "-f", "mpls", "route", "show")
         objects = {entry["id"]: entry for entry in json_ip(node, "-d", "nexthop", "show")}
@@ -166,7 +166,7 @@ def verify_vrf_routes(routers, nodes, devices, sites, settings, service_labels, 
                 hop, = hops
                 require((hop.get("interfaceName"), hop.get("ip"), hop.get("labels"))
                         == (outgoing_port, gateway, expected_stack),
-                        f"{pe} {vrf}: Zebra did not resolve {network} over LDP with the VPN label")
+                        f"{pe} {vrf}: Zebra did not resolve {network} over {transport} with the VPN label")
                 linux, = linux_hops(entry, objects)
                 encap = linux.get("encap", entry.get("encap", {}))
                 require((linux.get("dev"), linux.get("gateway"), encap.get("encap_type"), encap.get("dst"))
@@ -220,7 +220,29 @@ def check_ingress_isolation(node, site, target, evidence):
                 f"{site.pe} {site.vrf}: another tenant's probe has an ingress forwarding path")
 
 
-def check_service_data(nodes, routers, devices, sites, service_labels, paths, evidence, *, capture_enabled, df_enabled):
+@contextmanager
+def temporary_ce_route(node, destination, gateway):
+    selector = ("-4", "route", "show", "table", "main", "exact", destination)
+    require(not json_ip(node, *selector), f"CE already has a route to isolation target {destination}")
+    route = (destination, "via", gateway, "proto", "static")
+    node_exec(node, "ip", "-4", "route", "add", *route)
+    try:
+        yield
+    finally:
+        node_exec(node, "ip", "-4", "route", "del", *route)
+        require(not json_ip(node, *selector), f"Temporary CE route to {destination} was not removed")
+
+
+def verify_vpn_trace(captures, wrong_port, source, target, count, *, df_size=None):
+    matched = correlate_captures(captures, source, target, df_size=df_size)
+    require(len(matched) == count, f"Expected all {count} VPN requests on the selected path")
+    require(not list(echo_requests(wrong_port, source, target)),
+            "Overlapping LAN traffic reached the wrong tenant access port")
+    return matched
+
+
+def check_service_data(nodes, routers, devices, sites, service_labels, paths, evidence, *,
+                       capture_enabled, df_enabled, force_ingress):
     for (pe, vrf), site in sites.items():
         remote_pe = opposite_pe(pe)
         remote = sites[remote_pe, vrf]
@@ -246,10 +268,8 @@ def check_service_data(nodes, routers, devices, sites, service_labels, paths, ev
                     stack.enter_context(capture(routers[remote_pe], wrong.pe_port, wrong_port))
                 check_ping(source_node, site.host_ip, remote.host_ip, count, count, flow / f"{mode}.txt", df=df)
             if capture_enabled:
-                matched = correlate_captures(captures, site.host_ip, remote.host_ip, df_size=1500 if df else None)
-                require(len(matched) == count, f"{site.host}: expected all {count} requests on the selected path")
-                require(not list(echo_requests(wrong_port, site.host_ip, remote.host_ip)),
-                        f"{site.host}: overlapping LAN traffic reached the wrong tenant access port")
+                matched = verify_vpn_trace(captures, wrong_port, site.host_ip, remote.host_ip, count,
+                                           df_size=1500 if df else None)
                 write_evidence(flow, f"{mode}-packets", {"echoes": matched, "hops": hops})
 
         check_lan(20, "lan")
@@ -258,20 +278,31 @@ def check_service_data(nodes, routers, devices, sites, service_labels, paths, ev
         check_ping(source_node, address(site.probe), address(remote.probe), 3, 3, flow / "same-tenant-probe.txt")
         check_ingress_isolation(routers[pe], site, address(wrong.probe), flow / "cross-tenant-ingress.txt")
         with ExitStack() as stack:
+            if force_ingress:
+                ce = nodes[devices[site.ce]["runtime_name"]]
+                stack.enter_context(temporary_ce_route(ce, wrong.probe, site.pe_ip))
             if capture_enabled:
                 sent = flow / "cross-tenant-sent.pcap"
                 received = flow / "cross-tenant-target.pcap"
                 stack.enter_context(capture(source_node, site.host_port, sent))
                 stack.enter_context(capture(wrong_node, wrong.host_port, received, direction="in"))
+                if force_ingress:
+                    ingress = flow / "cross-tenant-pe-ingress.pcap"
+                    stack.enter_context(capture(routers[pe], site.pe_port, ingress, direction="in"))
             check_ping(source_node, address(site.probe), address(wrong.probe), 20, 0, flow / "cross-tenant-probe.txt")
         if capture_enabled:
             source, target = address(site.probe), address(wrong.probe)
             require(len({(ident, seq) for ident, seq, stack in echo_requests(sent, source, target) if not stack}) == 20
                     and not list(echo_requests(received, source, target)),
                     f"{site.host}: cross-tenant probe transmission or target isolation was not verified")
+            if force_ingress:
+                matched = correlate_captures([(sent, ()), (ingress, ())], source, target)
+                require(len(matched) == 20, f"{site.host}: cross-tenant requests did not reach the ingress PE")
+                write_evidence(flow, "cross-tenant-ingress-packets", {"echoes": matched, "port": site.pe_port})
 
 
-def test_l3vpn(nodes, devices, links, runtime):
+def run_vpn_tests(nodes, devices, links, runtime, *, transport, inspect_transport, verify_steady_transport,
+                  force_ingress=False):
     settings = load(ROOT / "inventory/addressing.yml")
     tenants, sites = read_services(devices, links, settings)
     providers = provider_devices(devices)
@@ -284,8 +315,8 @@ def test_l3vpn(nodes, devices, links, runtime):
     verify_kernel_scope(nodes, devices, backbone, evidence)
     wait_for("IS-IS steady state", lambda: verify_steady_state(routers, providers, backbone, evidence))
     ping_loopbacks(routers, providers, permutations(routers, 2), evidence / "isis-loopbacks.txt")
-    wait_for("LDP sessions", lambda: verify_sessions(routers, providers, wire, evidence))
-    print("PASS shared IS-IS and LDP underlay checks and 30 sourced provider pings", flush=True)
+    wait_for(f"{transport} readiness", lambda: verify_steady_transport(routers, providers, wire, evidence))
+    print(f"PASS shared IS-IS and {transport} readiness checks and 30 sourced provider pings", flush=True)
 
     capture_blocker = None if which("tcpdump") and which("nsenter") else "host tcpdump and nsenter are required"
     df_enabled = bool(which("ping") and which("nsenter") and "iputils" in subprocess.run(
@@ -299,22 +330,23 @@ def test_l3vpn(nodes, devices, links, runtime):
         def check():
             labels = verify_vpn_control(routers, providers, tenants, sites, directory)
             services = {pe: {labels[pe, vrf] for vrf in tenants} for pe in PES}
-            flows = verify_label_tables(routers, providers, wire, directory, service_labels=services)
+            flows = inspect_transport(routers, providers, wire, directory, path, services)
             verify_pe_paths(routers, providers, backbone, path, directory)
             paths = transport_paths(flows, backbone, path)
-            verify_vrf_routes(routers, nodes, devices, sites, settings, labels, wire, flows, directory)
+            verify_vrf_routes(routers, nodes, devices, sites, settings, labels, wire, flows, directory, transport)
             verify_global_isolation(routers, links, sites, directory)
             return labels, paths
 
         labels, paths = wait_for(f"{name} VPN control plane and MPLS forwarding", check)
-        print(f"PASS {name} VPNv4, exact tenant routes, LDP resolution, and service LFIB", flush=True)
+        print(f"PASS {name} VPNv4, exact tenant routes, {transport} resolution, and service LFIB", flush=True)
         try:
             check_service_data(nodes, routers, devices, sites, labels, paths, directory,
-                               capture_enabled=capture_blocker is None, df_enabled=df_enabled)
+                               capture_enabled=capture_blocker is None, df_enabled=df_enabled,
+                               force_ingress=force_ingress)
         except CaptureUnavailable as exc:
             capture_blocker = str(exc)
             check_service_data(nodes, routers, devices, sites, labels, paths, directory,
-                               capture_enabled=False, df_enabled=df_enabled)
+                               capture_enabled=False, df_enabled=df_enabled, force_ingress=force_ingress)
         print(f"PASS {name} same-tenant LAN and probe pings and cross-tenant ping isolation", flush=True)
         if capture_blocker is None:
             print(f"PASS {name} two-label, PHP, correct access delivery, and cross-tenant capture checks", flush=True)
@@ -324,10 +356,19 @@ def test_l3vpn(nodes, devices, links, runtime):
     phase("primary", "primary")
     with primary_link_fault(routers, backbone, lambda: phase("primary", "restored")):
         phase("alternate", "alternate")
-    wait_for("restored LDP sessions", lambda: verify_sessions(routers, providers, wire, evidence / "restored"))
-    print("PASS primary link and all six LDP peer pairs restored", flush=True)
+    wait_for(f"restored {transport} readiness",
+             lambda: verify_steady_transport(routers, providers, wire, evidence / "restored"))
+    print(f"PASS primary link and {transport} forwarding restored", flush=True)
     return [message for message in (capture_blocker, None if df_enabled else "host iputils ping and nsenter are required for DF")
             if message is not None]
+
+
+def test_l3vpn(nodes, devices, links, runtime):
+    def inspect_ldp(routers, providers, wire, evidence, path, service_labels):
+        return verify_label_tables(routers, providers, wire, evidence, service_labels=service_labels)
+
+    return run_vpn_tests(nodes, devices, links, runtime, transport="LDP",
+                         inspect_transport=inspect_ldp, verify_steady_transport=verify_sessions)
 
 
 if __name__ == "__main__":

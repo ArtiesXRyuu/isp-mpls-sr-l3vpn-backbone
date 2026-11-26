@@ -17,9 +17,11 @@ from uuid import uuid4
 
 import yaml
 
-from validate_isis import LDP_PROFILES, PROFILES, apply_profile, provider_devices, validate_isis
-from validate_ldp import PLATFORM_LABELS, ldp_ports, validate_ldp
+from validate_isis import (LDP_PROFILES, MPLS_PROFILES, PLATFORM_LABELS, PROFILES, SR_PROFILE,
+                           VPN_PROFILES, apply_profile, backbone_ports, provider_devices, validate_isis)
+from validate_ldp import validate_ldp
 from validate_l3vpn import VPN_PROFILE, validate_l3vpn
+from validate_sr_mpls import validate_sr_mpls
 from validate_topology import LAB, ROOT, load, management_subnet, read_design, require
 
 
@@ -161,9 +163,11 @@ def deploy(devices, links, settings, topology, lab_networks, *, profile):
         validate_isis(devices, links, settings)
     if profile in LDP_PROFILES:
         validate_ldp(devices, links, topology)
-    if profile == VPN_PROFILE:
+    if profile in VPN_PROFILES:
         validate_l3vpn(devices, links, settings, topology)
-    mpls_ports = ldp_ports(links) if profile in LDP_PROFILES else {}
+    if profile == SR_PROFILE:
+        validate_sr_mpls(devices, links, topology)
+    mpls_ports = backbone_ports(links) if profile in MPLS_PROFILES else {}
     apply_profile(topology, devices, profile)
     run("bash", str(ROOT / "scripts/preflight.sh"))
     subnet = checked_management(settings, lab_networks)
@@ -217,18 +221,20 @@ def deploy(devices, links, settings, topology, lab_networks, *, profile):
                 # The image starts FRR before Containerlab and network.sh finish
                 # configuring data links. Replay only isisd's integrated config.
                 node_exec(node, "vtysh", "-d", "isisd", "-b")
-        if profile in LDP_PROFILES:
+        if profile in MPLS_PROFILES:
             providers = provider_devices(devices)
             staged = {name: device for name, device in devices.items() if name in providers
-                      or (profile == VPN_PROFILE and device["role"] == "customer_edge")}
+                      or (profile in VPN_PROFILES and device["role"] == "customer_edge")}
             for device in staged.values():
                 node_exec(nodes[device["runtime_name"]], "touch", "/run/isp-mpls-ready")
             for canonical, device in staged.items():
                 node = nodes[device["runtime_name"]]
                 daemons = ["zebra", "mgmtd", "staticd"]
                 if canonical in providers:
-                    daemons.extend(("isisd", "ldpd"))
-                if profile == VPN_PROFILE and device["role"] == "provider_edge":
+                    daemons.append("isisd")
+                    if profile in LDP_PROFILES:
+                        daemons.append("ldpd")
+                if profile in VPN_PROFILES and device["role"] == "provider_edge":
                     daemons.append("bgpd")
                 for daemon in daemons:
                     ready_router(node, canonical, daemon, attempts=120)
@@ -266,6 +272,9 @@ def destroy(state):
     if network:
         # Docker refuses to delete networks still attached to any container.
         run("docker", "network", "rm", network["Id"])
+    final_nodes, final_network = owned(state)
+    require(not final_nodes and final_network is None,
+            "Owned lab resources remain. Keep the deployment record and retry make destroy.")
     ACTIVE.unlink()
     print(f"Removed the {state['profile']} deployment. Generated files are retained in {topology_path(state).parent}.")
 
@@ -410,7 +419,7 @@ def test_base_network(state, devices, links, settings):
                                                 gateways.get(canonical), settings, subnet,
                                                 expect_isis=canonical in isis_providers,
                                                 expect_ldp=canonical in isis_providers and profile in LDP_PROFILES,
-                                                expect_bgp=profile == VPN_PROFILE and device["role"] == "provider_edge")
+                                                expect_bgp=profile in VPN_PROFILES and device["role"] == "provider_edge")
     macs = [device_links[end["device"]][end["interface"]]["address"]
             for link in links for end in link["endpoints"]]
     require(len(macs) == len(set(macs)) == 28, "Data interface MACs must be unique")

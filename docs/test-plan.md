@@ -67,10 +67,26 @@ and record the results using the [L3VPN validation workflow](l3vpn-validation.md
 | V05 | Other-tenant unique probes yield zero replies and no delivery at the target. Ingress PE lookups reject those destinations and imported routes match the local tenant only. The provider main tables contain no customer routes and management cannot forward service traffic. |
 | V06 | Fault the P1–P2 link and verify labeled services and tenant isolation over the alternate path. Restore it and verify services on the primary path. Destroy the owned lab and record the empty state. |
 
+## PART 06 SR-MPLS acceptance
+
+Qualify PART 02–05 first. Deploy `PROFILE=sr-mpls` and record evidence
+using the [SR-MPLS validation workflow](sr-mpls-validation.md).
+
+| Check | Acceptance criteria |
+| --- | --- |
+| SR01 | All six SR configurations and the Zebra label-pool policy pass the pinned FRR parser. Duplicate and out-of-range indexes, overlapping blocks, LDP activation, wrong RTs, and mislabeled or misdirected captures are rejected offline. |
+| SR02 | Shared base and IS-IS checks pass. All six Level 2 adjacencies and six unique algorithm 0 Node-SIDs are verified. All 30 directed provider loopback probes pass. LDP config, daemon, port 646 sockets, and LDP labels are absent. |
+| SR03 | Zebra reserves the configured SRGB and SRLB. The IPv4 FIB and MPLS LFIB match the Prefix-SID and Adj-SID actions. MPLS input is limited to the twelve backbone endpoints. Dynamic service labels fit the 65536-entry table and do not overlap IS-IS reservations or Adj-SIDs. |
+| SR04 | Exactly one VPNv4 session, eight service NLRIs, and two imports per PE/VRF. BGP's remote PE next hop resolves over its IS-IS Node-SID. The VPN service LFIB maps the inner label to the correct VRF. Provider main tables exclude customer routes and management forwarding remains isolated. |
+| SR05 | Four same-tenant LAN directions deliver 20 of 20 replies and their unique probe and 1500-byte DF checks pass. Per-hop captures prove SR push and transit forwarding, the VPN label after PHP, and IPv4 on the selected tenant access port. |
+| SR06 | In each cross-tenant case, a temporary route via the source CE's PE delivers the sourced probe to the ingress PE. Capture 20 requests there, verify zero replies and zero target-interface delivery, and remove the temporary route. |
+| SR07 | Fault P1–P2, verify the alternate SR and VPN paths and repeat isolation. Restore the link, verify the primary forwarding path and rebuilt adjacency/SID state, then destroy the lab and verify owned-resource cleanup. |
+
 ## Future runtime checks
 
-Execute steady-state and failure checks independently in clean `ldp` and
-`sr-mpls` labs. Record the kernel, artifact versions and digests, profile,
+Execute VPN steady-state and failure checks independently in clean
+`ldp-vpn` and `sr-mpls` labs. Run transport-only LDP checks in the
+`ldp` profile. Record the kernel, artifact versions and digests, profile,
 effective protocol timers, commands, timestamps, and evidence. Thresholds
 below are design targets. Runtime validation is scheduled in the
 [roadmap](../ROADMAP.md).

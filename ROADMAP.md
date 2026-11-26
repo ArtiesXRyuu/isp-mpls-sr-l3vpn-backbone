@@ -7,7 +7,7 @@
 | 03 | IS-IS underlay | Form six Level 2 adjacencies and verify loopback reachability and primary and alternate routes. | Implemented, static and integrated parser passed, [runtime blocked in cloud](docs/isis-validation.md) |
 | 04 | MPLS/LDP transport | Establish six LDP sessions and verify label forwarding to both PE loopbacks. | Implemented, static and integrated parser passed, [runtime blocked in cloud](docs/mpls-validation.md) |
 | 05 | VPNv4 and customer access | Connect both sites for each tenant using MP-BGP, VRFs, and scoped static routes. Prove isolation with overlapping prefixes. | Implemented, static and integrated parser passed, [runtime blocked in cloud](docs/l3vpn-validation.md) |
-| 06 | SR-MPLS transport | Validate Prefix-SID forwarding and VPNv4 next-hop resolution using only SR transport labels. | Planned |
+| 06 | SR-MPLS transport | Validate Prefix-SID forwarding and VPNv4 next-hop resolution using only SR transport labels. | Implemented, static and integrated parser passed, [runtime blocked in cloud](docs/sr-mpls-validation.md) |
 | 07 | Resilience and failure testing | Measure link and intermediate-router failover and verify restoration without losing isolation. | Planned |
 | 08 | Inventory-driven generation | Render deterministic topology and configuration from validated YAML with explicit profile selection. | Planned |
 | 09 | Automated validation | Run inventory, protocol, forwarding, isolation, and failure checks with reproducible results. | Planned |

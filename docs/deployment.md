@@ -6,7 +6,7 @@ FRRouting runs its base daemons on the routers in all available profiles.
 The `isis` profile adds the [IS-IS underlay](isis-underlay.md) on the six
 provider routers. The `ldp` profile adds [MPLS/LDP transport](mpls-ldp.md)
 to their underlay. The `ldp-vpn` profile adds [VPNv4 and customer services](l3vpn-services.md).
-Segment Routing is scheduled for PART 06.
+The `sr-mpls` profile runs the same services over [IS-IS SR-MPLS](segment-routing.md).
 
 ## Prerequisites
 
@@ -53,6 +53,12 @@ After qualifying and tearing down that transport-only lab, use
 The VPN test uses the same capture tools plus host iputils `ping` for
 DF probes. Its test target requires the recorded `ldp-vpn` profile.
 See the [L3VPN runtime workflow](l3vpn-validation.md).
+
+After qualifying and tearing down the LDP VPN lab, run
+`make deploy PROFILE=sr-mpls`, `make status`, `make test-sr-mpls`, and
+`make destroy`. This profile uses the same host capture and DF tools.
+The [SR-MPLS validation workflow](sr-mpls-validation.md) describes the
+label reservations, temporary isolation probe routes, and collected evidence.
 
 ## Management overrides and scope
 

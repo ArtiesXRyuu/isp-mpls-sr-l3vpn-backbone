@@ -1,0 +1,11 @@
+# Prefix-SID indexes and loopbacks are defined in devices.yml.
+algorithm: 0
+srgb:
+  lower: 16000
+  upper: 23999
+srlb:
+  lower: 15000
+  upper: 15999
+dynamic:
+  lower: 24000
+  upper: 65535

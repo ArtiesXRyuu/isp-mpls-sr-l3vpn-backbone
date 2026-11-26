@@ -1,0 +1,13 @@
+flowchart LR
+    PE1["PE1 · ingress"]
+    P1["P1"]
+    P2["P2"]
+    P3["P3"]
+    P4["P4"]
+    PE2["PE2 · destination /32"]
+    PE1 -->|"Primary · push"| P1
+    P1 -->|"Primary · swap"| P2
+    P2 -->|"Primary · pop · IPv4"| PE2
+    PE1 -->|"Alternate · push"| P3
+    P3 -->|"Alternate · swap"| P4
+    P4 -->|"Alternate · pop · IPv4"| PE2

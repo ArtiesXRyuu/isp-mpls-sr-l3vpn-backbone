@@ -44,6 +44,26 @@ else
     fail "need 2 GiB each of available disk and memory (disk=${disk_kib:-unknown} KiB, memory=${mem_kib:-unknown} KiB)"
 fi
 
+kernel_config=
+if [[ -r /proc/config.gz ]]; then
+    kernel_config=$(gzip -dc /proc/config.gz)
+elif [[ -r /boot/config-$(uname -r) ]]; then
+    kernel_config=$(cat "/boot/config-$(uname -r)")
+fi
+if [[ -n $kernel_config ]]; then
+    for option in CONFIG_MPLS CONFIG_MPLS_ROUTING CONFIG_MPLS_IPTUNNEL; do
+        if value=$(grep -Ex "${option}=[ym]" <<< "$kernel_config"); then
+            pass "$value in running kernel configuration"
+        elif grep -Fxq "# $option is not set" <<< "$kernel_config"; then
+            fail "$option is disabled in running kernel configuration"
+        else
+            fail "$option is absent from running kernel configuration"
+        fi
+    done
+else
+    printf '%s\n' 'NOT RUN kernel MPLS build-option inspection (running kernel config unavailable)'
+fi
+
 if ! command -v ip >/dev/null || ! command -v unshare >/dev/null || ! command -v sysctl >/dev/null; then
     blocked 'iproute2, util-linux (unshare), and sysctl are required'
 elif ! unshare --mount --net --propagation private true; then
@@ -70,11 +90,12 @@ check_mpls() {
     # A disposable LFIB and a loopback IP route exercise both kernel features.
     # The private namespace, all links and routes disappear when this shell exits.
     ip link set dev lo up &&
-        sysctl -qw net.mpls.platform_labels=128 net.mpls.conf.lo.input=1 &&
+        sysctl -qw net.mpls.platform_labels=24000 net.mpls.conf.lo.input=1 \
+            net.mpls.ip_ttl_propagate=1 &&
         ip -f mpls route add 100 dev lo &&
         ip -4 route add 192.0.2.1/32 encap mpls 100 dev lo
 }
-probe 'MPLS routing and IP tunnel support (modules or built-ins)' check_mpls
+probe 'mpls_router and mpls_iptunnel support, label capacity through 23999, and namespace MPLS sysctls' check_mpls
 exit "$rc"
 PROBES
 then

@@ -21,7 +21,8 @@ during runtime bring-up and report effective settings with convergence results.
 In `ldp`, LDP discovery uses UDP/646 and sessions use TCP/646. Use provider
 loopbacks as LDP router IDs and session transport addresses. The LDP
 forwarding equivalence class (FEC) for each remote PE loopback follows the
-active IS-IS route.
+active IS-IS route. The implemented profile allocates and accepts labels
+only for provider /32s. See the [MPLS/LDP configuration and data plane](mpls-ldp.md).
 
 In `sr-mpls`, use a common SRGB and the unique index on each provider
 loopback. IS-IS carries the SR information. The selected shortest path to

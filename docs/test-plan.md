@@ -39,6 +39,20 @@ the [IS-IS validation workflow](isis-validation.md).
 | I07 | Bringing down P1's port to P2 switches both PE directions to the alternate gateways with FRR metric 60. Source-loopback pings pass. When the link is restored, normal routing and pings recover in both directions. |
 | I08 | Teardown removes the owned deployment and status reports an empty state. Record all observed results and keep acceptance open for blocked or unexecuted checks. |
 
+## PART 04 MPLS/LDP acceptance
+
+Close the base and IS-IS runtime criteria first. Deploy `PROFILE=ldp`
+and record observations with the [MPLS/LDP validation workflow](mpls-validation.md).
+
+| Check | Acceptance criteria |
+| --- | --- |
+| L01 | All six integrated configurations retain PART 03 IS-IS and pass the pinned FRR parser. IDs, link discovery, MPLS input, and the label policy match inventory. |
+| L02 | Shared base and IS-IS steady-state checks pass. Zebra, isisd, and ldpd run on the six providers. Only provider backbones receive MPLS, and the label table covers the assigned labels and planned SRGB. |
+| L03 | Six unique IPv4 LDP peer pairs are operational. Each IS-IS next hop supplies the mapping in use for its remote provider loopback FEC. LIB and LFIB entries exclude management and tenant prefixes. |
+| L04 | Match the LIB local and downstream labels to FRR and Linux LFIB entries and to the Linux IPv4 push route. Verify both source-loopback PE pings. Correlate the same echo requests across ingress push, transit swap, and egress delivery after PHP. |
+| L05 | Fault the P1–P2 link and verify bidirectional transport and packet evidence over the alternate route. Restore the link and verify the primary label forwarding path and the six peer pairs. |
+| L06 | Safely destroy the owned LDP lab and confirm an empty state. Retain route, packet, isolation, and cleanup evidence. |
+
 ## Future runtime checks
 
 Execute steady-state and failure checks independently in clean `ldp` and

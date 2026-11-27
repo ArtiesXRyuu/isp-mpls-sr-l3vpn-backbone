@@ -14,7 +14,7 @@ from time import monotonic
 import xml.etree.ElementTree as ET
 
 from automation.manifest import safe_path
-from automation.profiles import runtime_settings
+from automation.profiles import PROFILES, runtime_settings
 from validate_topology import ROOT, require
 
 
@@ -64,6 +64,7 @@ class Report:
         self.stages = {stage.id: stage for stage in stages}
         require(stages and len(self.stages) == len(stages), "Empty stage set or duplicate test stage ID")
         self.metadata = suite_metadata if suite_metadata is not None else metadata()
+        self.created_at = timestamp()
         self.runtime_acceptance = "OPEN"
         self.write()
 
@@ -110,7 +111,7 @@ class Report:
             row["command"] = tuple(redact(argument) for argument in row["command"])
             if row["reason"] is not None:
                 row["reason"] = redact(row["reason"])
-        document = {"metadata": self.metadata, "mode": self.mode, "status": self.status,
+        document = {"metadata": self.metadata, "created_at": self.created_at, "mode": self.mode, "status": self.status,
                     "runtime_acceptance": self.runtime_acceptance, "evidence_kind": self.evidence_kind,
                     "stages": rows}
         self.save("report.json", json.dumps(document, indent=2) + "\n")
@@ -174,12 +175,49 @@ def new_directory(kind, root=ROOT):
     return Path(mkdtemp(prefix=f"{kind}-", dir=base))
 
 
-def latest_acceptance(root=ROOT):
+def acceptance_reports(root):
     base = safe_path(root, "test-results")
-    paths = [candidate for candidate in base.glob("acceptance-*/report.json")
-             if not candidate.is_symlink() and not candidate.parent.is_symlink()]
+    paths = [path for path in base.glob("acceptance-*/report.json")
+             if not path.is_symlink() and not path.parent.is_symlink()]
+    return sorted(paths, key=lambda path: (path.stat().st_mtime_ns, path.as_posix()), reverse=True)
+
+
+def read_acceptance(path):
+    report = json.loads(path.read_text(encoding="utf-8"))
+    require(report["evidence_kind"] == "runtime", "Acceptance report has the wrong evidence category")
+    return report
+
+
+def latest_acceptance(root=ROOT):
+    paths = acceptance_reports(root)
     require(paths, "No acceptance report exists")
-    path = max(paths, key=lambda candidate: (candidate.stat().st_mtime_ns, candidate.as_posix()))
-    doc = json.loads(path.read_text(encoding="utf-8"))
-    require(doc["evidence_kind"] == "runtime", "Acceptance report has the wrong evidence category")
-    return path.parent
+    read_acceptance(paths[0])
+    return paths[0].parent
+
+
+def latest_full_acceptance(root=ROOT):
+    """Choose the newest full attempt. The caller verifies it without falling back."""
+    candidates = []
+    for path in acceptance_reports(root):
+        report = read_acceptance(path)
+        mode = report["mode"]
+        if mode != "runtime-all":
+            require(mode in {f"runtime-{profile}" for profile in PROFILES},
+                    "Unknown runtime report mode")
+            continue
+        comparison = [row["command"] for row in report["stages"] if row["id"] == "resilience"]
+        require(len(comparison) == 1 and len(comparison[0]) == 2
+                and comparison[0][0] == "compare_resilience.compare"
+                and comparison[0][1] in {"none", "smoke", "full"}, "Cannot determine acceptance report scope")
+        if comparison[0][1] == "full":
+            created = report.get("created_at")
+            if created is None:
+                created = next((row.get("started_at") for row in report["stages"] if row["id"] == "inventory-static"), None)
+            if created is None:  # A legacy report may have been interrupted before its first stage.
+                started = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
+            else:
+                started = datetime.fromisoformat(created)
+                require(started.utcoffset() is not None, "Acceptance report lacks a timezone")
+            candidates.append((started, path.as_posix(), path.parent))
+    require(candidates, "No full runtime acceptance report exists")
+    return max(candidates)[2]

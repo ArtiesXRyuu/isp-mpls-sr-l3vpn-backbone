@@ -227,3 +227,36 @@ def test_wheel_lock_pins_coverage_extra_for_python310_resolver():
     pins312 = host_setup.wheel_pins(lock, (3, 12))
     assert pins310["coverage"] == pins312["coverage"] == "7.10.7"
     assert "tomli" in pins310 and "tomli" not in pins312
+
+
+def test_incomplete_raw_capture_prevents_receipt_creation(monkeypatch, tmp_path):
+    import struct
+
+    root = tmp_path / "repo"
+    root.mkdir()
+    campaign = root / "campaign"
+    campaign.mkdir()
+    capture_root = root / "ldp-tests-fixture" / "primary"
+    capture_root.mkdir(parents=True)
+    fixture = passing_report(datetime.now(timezone.utc))
+    (campaign / "report.json").write_text(json.dumps(fixture))
+    monkeypatch.setattr("release_evidence.git", lambda _, action, *a: "revision" if action == "rev-parse" else "")
+    model = read_inventory()
+    model.runtime["frrouting"]["image"] = "image"
+    monkeypatch.setattr("release_evidence.Generator", lambda _: SimpleNamespace(model=model))
+    monkeypatch.setattr("release_evidence.PROFILES", ("ldp",))
+    fixture["stages"] = [row for row in fixture["stages"] if row["profile"] in (None, "ldp")]
+    (campaign / "report.json").write_text(json.dumps(fixture))
+    (campaign / "ldp-deployment.json").write_text('{"token":"fixture"}')
+    (campaign / "ldp-state.json").write_text(json.dumps({
+        "status": "PASS", "snapshot_integrity": "PASS", "profile": "ldp", "deployment": "fixture",
+        "pending_recovery_journal": False, "nodes": list(range(14)),
+    }))
+    monkeypatch.setattr("release_evidence.deployment", lambda *a: root)
+    monkeypatch.setattr("release_evidence.observed_paths", lambda *a: {
+        ("PE1", "PE2"): [("PE1", "eth1", 17)]})
+    bad = struct.pack("<IHHIIII", 0xa1b2c3d4, 2, 4, 0, 0, 160, 1) + b"truncated"
+    (capture_root / "PE1-PE2-PE1-eth1.pcap").write_bytes(bad)
+    with pytest.raises(ValueError, match="truncated pcap record"):
+        write_receipt(campaign, root)
+    assert not (campaign / RECEIPT).exists() and not (root / KEY).exists()

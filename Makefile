@@ -147,11 +147,15 @@ test-parser:
 validate-workflows:
 	"$(PYTHON)" scripts/validate_ci_assets.py workflows
 
+READINESS_TIMEOUT ?= 120
+READINESS_INTERVAL ?= 2
+readiness_options = --readiness-timeout "$(READINESS_TIMEOUT)" --readiness-interval "$(READINESS_INTERVAL)"
+
 test-runtime:
-	"$(PYTHON)" scripts/run_acceptance.py --authorized --profile "$(PROFILE)"
+	"$(PYTHON)" scripts/run_acceptance.py --authorized --profile "$(PROFILE)" $(readiness_options)
 
 test-runtime-all:
-	"$(PYTHON)" scripts/run_acceptance.py --authorized --all --resilience "$(RESILIENCE)" $(if $(filter 1,$(CONTINUE_ON_FAILURE)),--continue-on-failure)
+	"$(PYTHON)" scripts/run_acceptance.py --authorized --all --resilience "$(RESILIENCE)" $(readiness_options) $(if $(filter 1,$(CONTINUE_ON_FAILURE)),--continue-on-failure)
 
 acceptance-report:
 	@"$(PYTHON)" scripts/run_acceptance.py --report

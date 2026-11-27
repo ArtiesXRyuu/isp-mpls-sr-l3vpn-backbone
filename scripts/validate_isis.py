@@ -14,6 +14,7 @@ from automation.profiles import LDP_PROFILES as LDP_PROFILES
 from automation.profiles import MPLS_PROFILES as MPLS_PROFILES
 from automation.profiles import PROFILES as PROFILES
 from automation.profiles import VPN_PROFILES as VPN_PROFILES
+from docker_endpoint import local_docker
 from validate_topology import ROOT, read_design, require
 
 
@@ -140,6 +141,7 @@ def validate_isis(devices, links, settings, *, config_root=ROOT, check_diagrams=
 
 
 def check_frr_parser(image, paths):
+    local_docker()
     for path in paths.values():
         # A regular file is required by the integrated parser in this release.
         subprocess.run(

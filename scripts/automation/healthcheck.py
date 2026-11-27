@@ -42,9 +42,11 @@ def check_node(name, profile, model, interfaces, node, state, directory, network
     observed = collect_node(node, variant, model.settings)
     checks = {}
 
-    def check(key, want, have, matched=None):
-        checks[key] = {"expected": want, "observed": have, "status":
-                       "PASS" if (want == have if matched is None else matched) else "FAIL"}
+    def check(key, want, have, matched=None, *, pending=False):
+        passed = want == have if matched is None else matched
+        checks[key] = {"expected": want, "observed": have, "status": "PASS" if passed else "FAIL"}
+        if not passed:
+            checks[key]["pending"] = pending
 
     for key in ("running", "image"):
         check(key, expected[key], observed[key])
@@ -81,36 +83,53 @@ def check_node(name, profile, model, interfaces, node, state, directory, network
         raw = data.get("isis", {})
         ports = sorted(row["interface"] for area in raw.get("areas", []) for row in area.get("circuits", [])
                        if row.get("level") == 2 and row.get("state") == "Up")
-        check("level_2_adjacencies", sorted(peers), ports)
+        check("level_2_adjacencies", sorted(peers), ports, pending=len(ports) == len(set(ports)) and set(ports) <= peers.keys())
     if "ldp" in protocols:
         loopbacks = [str(IPv4Interface(providers[peer]["loopback_ipv4"]).ip) for peer, _ in peers.values()]
         sessions = sorted(row["neighborId"] for row in data.get("ldp_sessions", {}).get("neighbors", [])
                           if row.get("state") == "OPERATIONAL")
-        check("ldp_sessions", sorted(loopbacks), sessions)
+        check("ldp_sessions", sorted(loopbacks), sessions, pending=len(sessions) == len(set(sessions)) and set(sessions) <= set(loopbacks))
         fecs = sorted({row["prefix"] for row in data.get("ldp_bindings", {}).get("bindings", [])})
-        check("ldp_fecs", sorted(device["loopback_ipv4"] for device in providers.values()), fecs)
+        expected_fecs = {device["loopback_ipv4"] for device in providers.values()}
+        check("ldp_fecs", sorted(expected_fecs), fecs, pending=set(fecs) <= expected_fecs)
     if "vpn" in protocols:
         remote = opposite_pe(name)
         peer = str(IPv4Interface(providers[remote]["loopback_ipv4"]).ip)
         neighbors = data.get("bgp_vpnv4", {}).get("ipv4Vpn", {}).get("peers", {})
-        check("vpnv4_peer", {peer: "Established"}, {ip: row.get("state") for ip, row in neighbors.items()})
+        check("vpnv4_peer", {peer: "Established"}, {ip: row.get("state") for ip, row in neighbors.items()},
+              pending=neighbors.keys() <= {peer})
         for vrf in model.tenants:
             routes = sorted(model.sites[name, vrf].prefixes + model.sites[remote, vrf].prefixes)
             received = sorted(data.get(f"vpn_imports_{vrf}", {}).get("routes", {}))
-            check(f"vpn_routes_{vrf}", routes, received)
+            check(f"vpn_routes_{vrf}", routes, received, pending=set(received) <= set(routes))
     if "ldp" in protocols or "sr" in protocols:
         for key in ("zebra_lfib", "linux_lfib"):
             size = len(data[key]) if key in data else None
-            check(key, "one or more entries", size, bool(size))
+            check(key, "one or more entries", size, bool(size), pending=size == 0)
     if "sr" in protocols:
-        for key, action in (("sr_database", lambda: parse_sr_database(data["sr_database"], providers, wire, model.sr)),
-                            ("sr_reservations", lambda: verify_label_reservations(data["sr_reservations"], model.sr))):
-            error = None
-            try:
-                action()
-            except (ValueError, KeyError, TypeError) as exc:
-                error = str(exc)
-            check(key, "matches the SR plan", error or "matches the SR plan")
+        try:
+            pending_labels = not verify_label_reservations(data["sr_reservations"], model.sr, allow_incomplete=True)
+        except (ValueError, KeyError, TypeError) as exc:
+            check("sr_reservations", "matches the SR plan", str(exc))
+        else:
+            check("sr_reservations", "matches the SR plan",
+                  "waiting for fixed IS-IS label blocks" if pending_labels else "matches the SR plan",
+                  pending=pending_labels)
+
+        try:
+            parse_sr_database(data["sr_database"], providers, wire, model.sr)
+        except (ValueError, KeyError, TypeError) as exc:
+            # A smaller LSDB with the expected process and level can lag
+            # interface readiness. Wrong process or level fails immediately.
+            areas = data.get("sr_database", {}).get("areas", [])
+            incomplete = "sr_database" in data and len(areas) <= 1 and (
+                not areas or (areas[0]["area"]["name"] == model.runtime["protocols"]["isis_process"]
+                              and len(areas[0]["levels"]) <= 1
+                              and all(level["id"] == 2 and len(level["lsps"]) < len(providers)
+                                      for level in areas[0]["levels"])))
+            check("sr_database", "matches the SR plan", str(exc), pending=incomplete)
+        else:
+            check("sr_database", "matches the SR plan", "matches the SR plan")
     for key, error in observed["errors"].items():
         check(f"read_{key}", "available", error)
     return {"expected": expected, "observed": observed, "checks": checks}
@@ -133,9 +152,12 @@ def inspect_deployment(state):
                                            nodes.get(device["runtime_name"]), state, runtime, name)
                     for canonical, device in model.devices.items()}
     pending = (runtime / FAULT_JOURNAL).exists()
-    return {"status": "PASS" if mgmt_ok and not pending and all(
-        check["status"] == "PASS" for report in observations.values() for check in report["checks"].values()
-    ) else "FAIL", "profile": profile, "deployment": state["token"],
+    failures = [check for node in observations.values() for check in node["checks"].values()
+                if check["status"] != "PASS"]
+    structural = not mgmt_ok or pending or any(not check.get("pending") for check in failures)
+    readiness = "INVALID" if structural else "PENDING" if failures else "READY"
+    return {"status": "PASS" if readiness == "READY" else "FAIL", "readiness": readiness,
+        "profile": profile, "deployment": state["token"],
         "snapshot_integrity": "PASS" if state.get("schema") == 2 else "NOT RUN",
         "manifest": str(runtime / DEPLOYMENT_MANIFEST) if state.get("schema") == 2 else None,
         "runtime_acceptance": "NOT RUN", "pending_recovery_journal": pending,

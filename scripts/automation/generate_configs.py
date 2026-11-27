@@ -1,6 +1,8 @@
 """Render, independently validate, and publish generated configurations."""
 
 from contextlib import contextmanager
+import ctypes
+import errno
 from pathlib import Path
 import os
 from tempfile import TemporaryDirectory
@@ -163,28 +165,36 @@ class Generator:
             yield root
 
 
-def publish_tree(parent, name, files, *, replace):
-    """Validate prior path shape, then swap one complete generated tree under the lab lock."""
+def exchange_trees(staged, target):
+    """Replace an existing tree in one Linux directory exchange or fail with it intact."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    renameat2 = getattr(libc, "renameat2", None)
+    if renameat2 is None:
+        raise OSError(errno.ENOSYS, "Atomic directory exchange is unavailable", str(target))
+    renameat2.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+    renameat2.restype = ctypes.c_int
+    at_fdcwd, rename_exchange = -100, 2
+    if renameat2(at_fdcwd, os.fsencode(staged), at_fdcwd, os.fsencode(target), rename_exchange) != 0:
+        code = ctypes.get_errno()
+        raise OSError(code, f"Atomic directory exchange failed: {os.strerror(code)}", str(target))
+
+
+def publish_tree(parent, name, files, *, replace, staging_parent=None):
+    """Stage a complete generated tree and publish it under the caller's lab lock."""
     target = safe_path(parent, name)
     require(target.parent == parent.absolute(), "Build publication requires a direct child")
     existing = target.exists()
     require(not existing or replace, f"Output already exists: {target}")
     if existing:
-        tree_files(target)  # A symlink or special file must never be moved into disposable staging.
-    with TemporaryDirectory(prefix=".build-", dir=parent) as scratch:
-        temporary = Path(scratch)
-        staged = temporary / "new"
+        tree_files(target)  # Never move symlinks or special files into disposable staging.
+    with TemporaryDirectory(prefix=".build-", dir=staging_parent or parent) as scratch:
+        staged = Path(scratch) / "new"
         staged.mkdir()
         write_tree(staged, files)
-        previous = temporary / "previous"
         if existing:
-            target.rename(previous)
-        try:
+            exchange_trees(staged, target)
+        else:
             os.replace(staged, target)
-        except BaseException:
-            if previous.exists():
-                previous.rename(target)
-            raise
 
 
 def publish_generated(generator, profiles):
@@ -207,4 +217,5 @@ def publish_generated(generator, profiles):
         profile, = profiles
         if not directory.exists():
             publish_tree(root, BUILD_ROOT, {BUILD_MARKER: BUILD_MARKER_CONTENT}, replace=False)
-        publish_tree(directory, profile, generator.builds[profile], replace=True)
+        # Keep interrupted staging outside the generated root, whose contents are allowlisted.
+        publish_tree(directory, profile, generator.builds[profile], replace=True, staging_parent=root)

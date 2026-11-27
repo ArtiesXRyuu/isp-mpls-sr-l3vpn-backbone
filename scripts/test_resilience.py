@@ -176,7 +176,7 @@ def control_metrics(poller, path, cut, start, end):
 
 
 def phase_metrics(poller, streams, path, cut, start, end, observed, params):
-    return {"path": path, "start": start, "end": end,
+    return {"path": path, "start": start, "end": end, "observed": observed,
             "flows": {name: probe_metrics(stream.events(), start["mono_ns"], end["mono_ns"],
                                           observed["mono_ns"], params) for name, stream in streams.items()},
             "control": control_metrics(poller, path, cut, start, end)}
@@ -197,8 +197,9 @@ def close_window(poller, streams, params, started, qualified, path, *, preserve_
         scored = [sample for sample in full if sample[1] < ended["mono_ns"]]
         require(scored and len(scored) >= params.stable_probes, f"{name}: insufficient scored traffic")
         if path == "disconnected":
-            require(all(sample[2] is None for sample in full if sample[1] >= qualified["mono_ns"]),
-                    f"{name}: an Echo reply crossed the verified partition")
+            partition = [sample for sample in full if sample[1] >= qualified["mono_ns"]]
+            require(len(partition) >= params.stable_probes and all(sample[2] is None for sample in partition),
+                    f"{name}: incomplete partition observations or an Echo reply crossed the partition")
         else:
             require(all(stable_sequence(samples[-params.stable_probes:], params.stable_probes)[0] is not None
                         for samples in (scored, full)),

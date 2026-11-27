@@ -43,8 +43,10 @@ minimum, mean, median, maximum, nearest-rank p95, and nearest-rank p99
 with at least 100 replies. When nothing was measured the corresponding
 JSON values are null and CSV cells are empty.
 
-First success is the first timely reply following the first scored loss,
-or the first post-command reply if no loss was observed. Stable recovery
+First success uses the earliest receive timestamp among qualifying timely
+replies, even when replies arrive out of send order. Qualifying probes were
+sent after the first scored loss, or after the command when there was no
+scored loss. Restoration uses its own restore-command timestamp. Stable recovery
 is the time by which all five consecutive sends after the last
 observed loss have replied. The threshold is configurable. The report
 includes the span between lost sends and, where available, the window

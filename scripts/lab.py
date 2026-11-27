@@ -21,6 +21,7 @@ import yaml
 from automation.manifest import (DEPLOYMENT_MANIFEST, SNAPSHOT, TOPOLOGY, deployment_metadata,
                                  digest, json_bytes, safe_path, verify_deployment, write_tree)
 from automation.profiles import BASE_DAEMONS, BASE_NETWORK, HOST_GATEWAY, MPLS_NETWORK, runtime_settings
+from docker_endpoint import local_docker as local_docker
 from validate_isis import backbone_ports, check_frr_parser, PROFILES, provider_devices
 from validate_l3vpn import VPN_PROFILE
 from validate_topology import LAB, ROOT, load, management_subnet, require
@@ -40,16 +41,6 @@ def run(*args, capture=False, data=None, env=None, timeout=None):
 
 def output(*args):
     return run(*args, capture=True, timeout=30).stdout.strip()
-
-
-def local_docker():
-    endpoint = os.environ.get("DOCKER_HOST")
-    if os.environ.get("DOCKER_CONTEXT") or not endpoint:
-        endpoint = output("docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}")
-    require(endpoint.startswith("unix:///"), "The lab requires a local Docker Unix socket")
-    # Containerlab honors DOCKER_HOST but does not resolve Docker CLI contexts.
-    os.environ.pop("DOCKER_CONTEXT", None)
-    os.environ["DOCKER_HOST"] = endpoint
 
 
 def inspect_many(kind, ids):

@@ -218,3 +218,88 @@ def test_comparison_success_without_trial_evidence_is_rejected(tmp_path):
     outcomes = {profile: {"status": "PASS", "cleanup": "PASS"} for profile in runner.VPN_PROFILES}
     with pytest.raises(ValueError, match="Missing resilience scenario"):
         runner.verify_comparison({"execution": outcomes, "groups": []}, tmp_path, ["F02"], 1)
+
+
+@pytest.mark.parametrize("pending", ["level_2_adjacencies", "vpnv4_peer", "vpn_routes_tenant-a"])
+def test_delayed_protocol_readiness_is_sampled_before_testing(fake_lab, monkeypatch, pending):
+    observed = iter([{"status": "FAIL", "readiness": "PENDING", "awaiting": pending}, {"status": "PASS"}])
+    monkeypatch.setattr(runner, "inspect_deployment", lambda _: next(observed))
+    monkeypatch.setattr(runner.time, "sleep", lambda _: None)
+    assert runner.run_acceptance(("ldp-vpn",), "none", False) == 0
+    row = next(row for row in fake_lab.report()["stages"] if row["id"] == "ldp-vpn-test")
+    assert row["status"] == "PASS" and fake_lab.destroyed == ["ldp-vpn"]
+
+
+def test_permanent_pending_readiness_records_observation_and_cleans_up(fake_lab, monkeypatch, tmp_path):
+    clock = iter((0.0, 0.0, 1.0))
+    monkeypatch.setattr(runner.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(runner.time, "sleep", lambda _: None)
+    monkeypatch.setattr(runner, "inspect_deployment", lambda _: {"status": "FAIL", "readiness": "PENDING"})
+    assert runner.run_acceptance(("isis",), "none", False, readiness_timeout=1, readiness_interval=.5) == 1
+    state, = tmp_path.rglob("isis-state.json")
+    assert json.loads(state.read_text())["attempts"] == 2
+    row = next(row for row in fake_lab.report()["stages"] if row["id"] == "isis-health")
+    assert "timed out" in row["reason"] and fake_lab.destroyed == ["isis"]
+
+
+def test_structural_readiness_failure_is_not_retried(fake_lab, monkeypatch):
+    calls = []
+    def inspect(state):
+        calls.append(state)
+        return {"status": "FAIL", "readiness": "INVALID"}
+    monkeypatch.setattr(runner, "inspect_deployment", inspect)
+    assert runner.run_acceptance(("base",), "none", False) == 1
+    assert len(calls) == 1 and fake_lab.destroyed == ["base"]
+
+
+def test_readiness_interruption_cleans_up(fake_lab, monkeypatch):
+    def interrupt(_):
+        raise Interrupted("Interrupted while waiting")
+    monkeypatch.setattr(runner.time, "sleep", interrupt)
+    monkeypatch.setattr(runner, "inspect_deployment", lambda _: {"status": "FAIL", "readiness": "PENDING"})
+    assert runner.run_acceptance(("isis",), "none", False) == 130
+    assert fake_lab.destroyed == ["isis"] and fake_lab.active is None
+
+
+def test_profile_health_marks_missing_protocol_subsets_pending(monkeypatch, tmp_path):
+    from automation import healthcheck
+    model = runner.read_inventory()
+    interfaces, _ = lab.plan_interfaces(model.links, model.settings)
+    _, expected = healthcheck.expected_node(model, "ldp-vpn", "PE1", interfaces["PE1"])
+    data = {"daemons": expected["daemons"], "zebra_lfib": [], "linux_lfib": [],
+            "isis": {"areas": [{"circuits": [{"interface": "eth1", "level": 2, "state": "Up"}]}]},
+            "bgp_vpnv4": {"ipv4Vpn": {"peers": {"10.255.0.2": {"state": "Active"}}}},
+            "vpn_imports_tenant-a": {"routes": {model.sites["PE1", "tenant-a"].lan: []}}}
+    observed = {"running": True, "image": expected["image"], "networks": ["mgmt"], "state": data, "errors": {}}
+    monkeypatch.setattr(healthcheck, "collect_node", lambda *a: observed)
+    def checks():
+        return healthcheck.check_node("PE1", "ldp-vpn", model, interfaces["PE1"], {}, {}, tmp_path, "mgmt")["checks"]
+    results = checks()
+    for name in ("level_2_adjacencies", "vpnv4_peer", "vpn_routes_tenant-a"):
+        assert results[name]["status"] == "FAIL" and results[name]["pending"]
+    data["vpn_imports_tenant-a"]["routes"]["198.51.100.0/24"] = []
+    assert not checks()["vpn_routes_tenant-a"]["pending"]
+    assert not results["up_interfaces"]["pending"]
+
+
+def test_sr_readiness_waits_for_valid_partial_label_reservations(monkeypatch, tmp_path):
+    from automation import healthcheck
+    model = runner.read_inventory()
+    interfaces, _ = lab.plan_interfaces(model.links, model.settings)
+    ledger = {"dynamicBlock": {"lowerBound": 24000, "upperBound": 65535}, "chunks": [
+        {"protocol": "isis", "dynamic": False, "start": 15000, "end": 15999},
+    ]}
+    data = {"sr_reservations": ledger, "sr_database": {"areas": []}}
+    observed = {"running": True, "image": model.runtime["frrouting"]["image"], "networks": ["mgmt"],
+                "state": data, "errors": {}}
+    monkeypatch.setattr(healthcheck, "collect_node", lambda *_: observed)
+
+    def labels():
+        return healthcheck.check_node("PE1", "sr-mpls", model, interfaces["PE1"], {}, {}, tmp_path,
+                                      "mgmt")["checks"]["sr_reservations"]
+
+    assert labels()["pending"]
+    ledger["chunks"].append({"protocol": "isis", "dynamic": False, "start": 16000, "end": 23999})
+    assert labels()["status"] == "PASS"
+    ledger["chunks"][1]["end"] = 23998
+    assert labels()["status"] == "FAIL" and not labels()["pending"]

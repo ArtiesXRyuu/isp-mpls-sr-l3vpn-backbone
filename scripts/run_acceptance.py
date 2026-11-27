@@ -4,10 +4,12 @@
 from argparse import ArgumentParser
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
 import json
+import math
 import os
 import signal
 import subprocess
 import sys
+import time
 from uuid import uuid4
 
 from automation.healthcheck import inspect_deployment
@@ -31,6 +33,8 @@ from validate_topology import ROOT, require
 PHASES = {"base": "PART 02", "isis": "PART 03", "ldp": "PART 04", "ldp-vpn": "PART 05", "sr-mpls": "PART 06"}
 PROFILE_TESTS = {"isis": test_isis, "ldp": test_ldp, "ldp-vpn": test_l3vpn, "sr-mpls": test_sr_mpls}
 STEPS = ("deploy", "health", "test", "evidence", "cleanup")
+READINESS_TIMEOUT = 120.0
+READINESS_INTERVAL = 2.0
 
 
 class RuntimeBlocked(ValueError):
@@ -154,16 +158,35 @@ def clean_profile(profile, token):
     ensure_empty()
 
 
-def run_profile(report, profile):
+def wait_for_readiness(report, profile, token, timeout, interval):
+    name = f"{profile}-state.json"
+    path = report.directory / name
+    deadline = time.monotonic() + timeout
+    attempts = 0
+    while True:
+        attempts += 1
+        try:
+            outcome = inspect_deployment(owned_trial(profile, token))
+        except Interrupted:
+            raise
+        except (ValueError, OSError, subprocess.SubprocessError, KeyError, TypeError) as exc:
+            # Preserve the last completed observation if the next sample was interrupted by the alarm.
+            if not path.exists() or not isinstance(exc, TimeoutError):
+                report.save(name, json.dumps({"status": "FAIL", "reason": str(exc), "attempts": attempts}) + "\n")
+            raise
+        outcome["attempts"] = attempts
+        report.save(name, json.dumps(outcome, indent=2) + "\n")
+        if outcome["status"] == "PASS":
+            return
+        require(outcome.get("readiness") == "PENDING", f"{profile} structural health failure. See {path.name}")
+        remaining = deadline - time.monotonic()
+        require(remaining > 0, f"{profile} readiness timed out after {attempts} observations. See {path.name}")
+        time.sleep(min(interval, remaining))
+
+
+def run_profile(report, profile, readiness_timeout=READINESS_TIMEOUT, readiness_interval=READINESS_INTERVAL):
     token = uuid4().hex
     success = False
-
-    def health():
-        state = owned_trial(profile, token)
-        outcome = inspect_deployment(state)
-        path = report.directory / f"{profile}-state.json"
-        path.write_text(json.dumps(outcome, indent=2) + "\n", encoding="utf-8")
-        require(outcome["status"] == "PASS", f"{profile} health failed. See {path.name}")
 
     def evidence():
         state = owned_trial(profile, token, required=False)
@@ -179,7 +202,9 @@ def run_profile(report, profile):
     try:
         success = invoke(report, f"{profile}-deploy", lambda: lab.deploy(profile=profile, token=token))
         if success:
-            success = invoke(report, f"{profile}-health", health)
+            success = invoke(report, f"{profile}-health",
+                             lambda: wait_for_readiness(report, profile, token, readiness_timeout, readiness_interval),
+                             timeout=readiness_timeout)
             if success:
                 success = invoke(report, f"{profile}-test", lambda: qualify_profile(profile, token))
             else:
@@ -239,7 +264,10 @@ def verify_comparison(summary, directory, scenarios, repetitions):
                 for phase in trial["phases"].values()), "Missing resilience measurements")
 
 
-def run_acceptance(profiles, resilience, continue_on_failure):
+def run_acceptance(profiles, resilience, continue_on_failure, *,
+                   readiness_timeout=READINESS_TIMEOUT, readiness_interval=READINESS_INTERVAL):
+    require(math.isfinite(readiness_timeout) and math.isfinite(readiness_interval)
+            and 0 < readiness_interval <= readiness_timeout, "Readiness requires 0 < interval <= finite timeout")
     mode = "runtime-all" if tuple(profiles) == PROFILES else f"runtime-{profiles[0]}"
     report = Report(new_directory("acceptance"), mode, "runtime", plan(profiles, resilience))
     print(f"Acceptance report: {report.directory.relative_to(ROOT)}", flush=True)
@@ -279,7 +307,7 @@ def run_acceptance(profiles, resilience, continue_on_failure):
                         for step in STEPS:
                             report.skip(f"{profile}-{step}", "Stopped after profile or cleanup failure")
                         continue
-                    ok, safe_to_continue = run_profile(report, profile)
+                    ok, safe_to_continue = run_profile(report, profile, readiness_timeout, readiness_interval)
                     all_pass = all_pass and ok
                 if resilience != "none":
                     if all_pass and safe_to_continue:
@@ -318,6 +346,8 @@ def main():
     parser.add_argument("--authorized", action="store_true", help="explicitly authorize deployment on this lab host")
     parser.add_argument("--resilience", choices=("none", "smoke", "full"), default="none")
     parser.add_argument("--continue-on-failure", action="store_true")
+    parser.add_argument("--readiness-timeout", type=float, default=READINESS_TIMEOUT, help="seconds per profile")
+    parser.add_argument("--readiness-interval", type=float, default=READINESS_INTERVAL, help="seconds between samples")
     args = parser.parse_args()
     try:
         if args.report:
@@ -328,7 +358,8 @@ def main():
                   file=sys.stderr)
             return 2
         require(args.all or args.resilience == "none", "Resilience comparison requires --all")
-        return run_acceptance(PROFILES if args.all else (args.profile,), args.resilience, args.continue_on_failure)
+        return run_acceptance(PROFILES if args.all else (args.profile,), args.resilience, args.continue_on_failure,
+                              readiness_timeout=args.readiness_timeout, readiness_interval=args.readiness_interval)
     except (ValueError, OSError, subprocess.SubprocessError) as exc:
         sys.exit(f"FAIL {exc}")
 

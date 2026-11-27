@@ -41,8 +41,9 @@ make test-parser
 The development lock retains PyYAML 6.0.3, Jinja2 3.1.6, and MarkupSafe
 3.0.3, and pins the additional Python tools and their transitive
 dependencies to published wheel hashes. The lock supports CPython on
-Linux amd64. Use Node.js 22 for the CI assets. The parser and workflow
-tool release digests are tracked separately.
+Linux amd64. Use Node.js 22.12 or later in the 22.x series for the CI
+assets. The parser and workflow tool release digests are tracked
+separately.
 
 Each run stores stage JSON, Markdown, JUnit XML, CSV, and stage logs
 under `test-results/<mode>-*/`. Pytest writes its own JUnit report and,

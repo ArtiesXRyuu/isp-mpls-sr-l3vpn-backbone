@@ -83,15 +83,19 @@ def echo_requests(path, source, target, *, df_size=None, payload_prefix=None):
             bytes.fromhex("4d3cb2a1"): "<", bytes.fromhex("a1b23c4d"): ">",
         }.get(header[:4])
         require(len(header) == 24 and endian is not None, f"{path.name}: invalid pcap header")
+        major, minor = struct.unpack_from(endian + "HH", header, 4)
+        snaplen, = struct.unpack_from(endian + "I", header, 16)
+        require((major, minor) == (2, 4) and 14 <= snaplen <= 262144, f"{path.name}: invalid pcap limits")
         require((struct.unpack_from(endian + "I", header, 20)[0] & 0xffff) == 1,
                 f"{path.name}: expected Ethernet capture records")
+        nanosecond = header[:4] in (bytes.fromhex("4d3cb2a1"), bytes.fromhex("a1b23c4d"))
+        resolution = 1_000_000_000 if nanosecond else 1_000_000
         while record := capture_file.read(16):
             require(len(record) == 16, f"{path.name}: truncated pcap record")
-            _, _, length, _ = struct.unpack(endian + "IIII", record)
+            _, fraction, length, original = struct.unpack(endian + "IIII", record)
+            require(fraction < resolution and 14 <= length <= min(original, snaplen), f"{path.name}: invalid pcap record")
             frame = capture_file.read(length)
             require(len(frame) == length, f"{path.name}: truncated Ethernet frame")
-            if len(frame) < 14:
-                continue
 
             ethertype = int.from_bytes(frame[12:14], "big")
             offset = 14
@@ -127,10 +131,10 @@ def echo_requests(path, source, target, *, df_size=None, payload_prefix=None):
             yield ident, sequence, tuple(stack)
 
 
-def correlate_captures(paths, source, target, *, df_size=None):
+def correlate_captures(paths, source, target, *, df_size=None, payload_prefix=None):
     common = None
     for path, expected in paths:
-        observed = list(echo_requests(path, source, target, df_size=df_size))
+        observed = list(echo_requests(path, source, target, df_size=df_size, payload_prefix=payload_prefix))
         require(observed and all(stack == expected for _, _, stack in observed),
                 f"{path.name}: expected {source} to {target} echo requests with stack {expected}, saw {observed}")
         identifiers = {(ident, sequence) for ident, sequence, _ in observed}

@@ -17,7 +17,12 @@ trials across F01–F12, the two VPN profiles and three repetitions.
 It checks release revision, exact inventory and generated configuration
 hashes, pinned image, owned deployment and trial identities, profile
 health, correlated packet evidence, and fault restoration. Evidence is
-valid for 30 days from the campaign start. A later or different
+valid for 30 days from the campaign start.
+The gate replays transport and VPN packet correlation against recorded
+RIB, LFIB, interface and service-label observations. It checks PE ingress
+and wrong-tenant captures, and recomputes loss and recovery for every
+trial from the original monotonic probe events and recorded observation
+windows. Full runs created before this evidence format need a new run. A later or different
 revision requires its own run.
 
 The receipt contains per-file SHA-256 digests and a local HMAC under

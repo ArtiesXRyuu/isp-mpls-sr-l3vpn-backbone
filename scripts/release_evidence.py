@@ -3,7 +3,6 @@
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 import hmac
-import json
 import os
 from pathlib import Path
 import re
@@ -12,6 +11,8 @@ import stat
 import subprocess
 from tempfile import NamedTemporaryFile
 
+from acceptance_observations import (check_isis_paths, check_ldp_packets, check_trial_observations, check_vpn_packets,
+                                     observation as json_file, observed_paths, vpn_labels)
 from automation.generate_configs import Generator
 from automation.manifest import BUILD_MANIFEST, digest, json_bytes, safe_path, verify_deployment
 from automation.profiles import PROFILES, VPN_PROFILES
@@ -32,12 +33,6 @@ def git(root, *args):
 
 def identity(state):
     return {"token": state["token"], "manifest_sha256": state["manifest_sha256"]}
-
-
-def json_file(root, name):
-    path = safe_path(root, name)
-    require(path.is_file(), f"Missing evidence: {name}")
-    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def date(text):
@@ -89,7 +84,7 @@ def deployment(root, reference, profile, generator, revision, start, end, seen):
     return directory
 
 
-def check_protocol_evidence(directory, profile, hosts):
+def check_protocol_evidence(directory, profile, model):
     if profile == "base":
         return None
     candidates = list(directory.glob(PREFIXES[profile] + "*"))
@@ -97,34 +92,30 @@ def check_protocol_evidence(directory, profile, hosts):
     evidence = safe_path(directory, candidates[0].name)
     if profile == "isis":
         for phase in PHASES:
-            for pe in ("PE1", "PE2"):
-                json_file(evidence, f"{phase}/path-{'alternate' if phase == 'alternate' else 'primary'}-{pe}.json")
-    elif profile == "ldp":
-        for phase in PHASES:
-            for names in ("PE1-PE2", "PE2-PE1"):
-                data = json_file(evidence, f"{phase}/capture-{names}.json")
-                require(data["icmp_identifier_sequence"] and len(data["egress"]) == 3, "Missing correlated MPLS trace")
-            require(len(list((evidence / phase).glob("*.pcap"))) >= 6, "Missing LDP PCAPs")
+            check_isis_paths(safe_path(evidence, phase), "alternate" if phase == "alternate" else "primary", model)
     else:
         for phase in PHASES:
-            for host in hosts:
-                for kind, count in (("lan-packets", 20), ("df-packets", 2), ("cross-tenant-ingress-packets", 20)):
-                    trace = json_file(evidence, f"{phase}/{host}/{kind}.json")
-                    require(len(trace["echoes"]) == count, f"Missing {kind} observations for {host}")
-                require(any((evidence / phase / host).glob("*.pcap")), f"Missing VPN PCAPs for {host}")
+            current = safe_path(evidence, phase)
+            paths = observed_paths(current, profile, "alternate" if phase == "alternate" else "primary", model)
+            if profile == "ldp":
+                check_ldp_packets(current, paths, model)
+            else:
+                check_vpn_packets(current, paths, vpn_labels(current, profile, model), model)
             if profile == "sr-mpls":
                 for provider in ("PE1", "PE2", "P1", "P2", "P3", "P4"):
-                    data = json_file(evidence, f"{phase}/no-ldp-{provider}.json")
+                    data = json_file(current, f"no-ldp-{provider}.json")
                     require("ldpd=no" in data["daemons"].splitlines() and not data["pid"].strip()
-                            and not data["port646"].strip(), "Missing proof of LDP absence")
+                            and not data["port646"].strip()
+                            and not re.search(r"^mpls ldp(?:\s|$)", data["running"], re.M), "Missing proof of LDP absence")
     return evidence
 
 
-def check_resilience(directory, profiles, scenarios, revision, image, start, end):
+def check_resilience(directory, profiles, model, revision, image, start, end):
     summary = json_file(directory, "comparison.json")
-    require(summary["kind"] == "runtime" and summary["parameters"]["repetitions"] == 3,
+    require(summary["kind"] == "runtime" and summary["parameters"] == model.measurement
+            and summary["parameters"]["repetitions"] == 3,
             "Full three-repetition runtime comparison is required")
-    expected = {(p, s) for p in profiles for s in scenarios}
+    expected = {(p, s) for p in profiles for s in model.scenarios}
     groups = {(g["profile"], g["scenario"]): g for g in summary["groups"]}
     require(groups.keys() == expected and len(summary["groups"]) == len(expected), "Invalid resilience scope")
     for (profile, scenario), group in groups.items():
@@ -144,10 +135,7 @@ def check_resilience(directory, profiles, scenarios, revision, image, start, end
                     <= raw["finished"]["wall_ns"] / 1e9 <= end.timestamp(), f"Stale trial: {path}")
             require(raw["isolation"] == dict.fromkeys(("baseline", "fault", "restored", "continuous"), "PASS")
                     and set(raw["phases"]) == {"fault", "restore"}, f"Missing isolation or recovery evidence: {path}")
-            for name, phase in trial["phases"].items():
-                require(phase["sent_packets"] > 0 and phase["lost_packets"] is not None,
-                        f"Missing measured {name} traffic: {path}")
-            require(any(safe_path(directory, path).glob("*.pcap")), f"Missing resilience PCAPs: {path}")
+            check_trial_observations(safe_path(directory, path), raw, trial, model, model.scenarios[scenario])
     require(set(summary["execution"]) == set(profiles), "Wrong resilience profiles")
     return summary["execution"]
 
@@ -163,7 +151,6 @@ def evidence_files(directory, root, now=None):
     files.update(safe_path(directory, row["evidence"]) for row in stages.values())
     roots = []
     seen = set()
-    hosts = [site.host for site in generator.model.sites.values()]
     for profile in PROFILES:
         reference = json_file(directory, f"{profile}-deployment.json")
         health = json_file(directory, f"{profile}-state.json")
@@ -174,11 +161,11 @@ def evidence_files(directory, root, now=None):
         files.update(safe_path(directory, f"{profile}-{suffix}.json") for suffix in ("deployment", "state"))
         files.update((runtime / "deployment.json", runtime / "topology.clab.yml"))
         roots.append(runtime / "snapshot")
-        detail = check_protocol_evidence(runtime, profile, hosts)
+        detail = check_protocol_evidence(runtime, profile, generator.model)
         if detail:
             roots.append(detail)
     comparison = safe_path(directory, "comparison-live")
-    outcomes = check_resilience(comparison, VPN_PROFILES, generator.model.scenarios, revision, image, start, end)
+    outcomes = check_resilience(comparison, VPN_PROFILES, generator.model, revision, image, start, end)
     for profile, outcome in outcomes.items():
         require(outcome["status"] == outcome["cleanup"] == "PASS", "Comparison cleanup did not pass")
         runtime = deployment(root, outcome["deployment"], profile, generator, revision, start, end, seen)

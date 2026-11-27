@@ -48,9 +48,9 @@ make test-parser
 
 Setup installs wheels into `.venv` with the lock hashes, runs npm in
 the repository with install scripts disabled, and verifies the local
-Containerlab and Actionlint artifacts. If a compatible Node.js 22 and
-npm pair is unavailable, setup installs the verified Node 22 archive
-under `artifacts/setup/`. Make automatically selects the project
+Containerlab and Actionlint artifacts. If the host lacks a compatible
+Node.js (22.12 or later in the 22.x series) and npm pair, setup installs
+the verified Node 22 archive under `artifacts/setup/`. Make selects the project
 interpreter and locally installed tool paths. An existing incompatible
 virtual environment must be moved aside explicitly before rebuilding.
 

@@ -43,27 +43,55 @@ remain open.
 
 ## Dependency review
 
-The npm advisory feed reported 11 affected entries in the pinned
-Node tool tree, including inherited entries. Eight were high severity,
-two moderate and one low. Direct advisory evidence included Mermaid
-parser/render issues, lodash-es issues inherited through the Mermaid
-dependency graph, AJV's optional `$data` case, and KaTeX trust behavior.
-The project parses checked-in diagrams within a timed job and does not
-execute npm dependency install scripts. This limits exposure to these
-tools but does not resolve their advisories. Approve a refresh of
-Mermaid, AJV and affected transitive locks, then rerun parser, schema
-and diagram validation. [Mermaid](https://github.com/advisories/GHSA-ghcm-xqfw-q4vr) ·
-[Mermaid parsing availability](https://github.com/advisories/GHSA-6m6c-36f7-fhxh) ·
-[lodash-es](https://github.com/advisories/GHSA-r5fr-rjxr-66jc) ·
-[AJV](https://github.com/advisories/GHSA-2g4f-4pwh-qvx6) ·
-[KaTeX](https://github.com/advisories/GHSA-238p-pmpm-9mq7)
+On 2026-11-27, the post-PART 10 review compared the locks from the
+PART 10 merge (`a592b51`) with the remediation locks. PyPI version JSON
+was queried for every pinned Python package, including pins conditional
+on Python 3.10. CVE aliases were counted once. The npm public registry
+audit used Node 22.23.5 and npm 10.9.9.
 
-PyPI version metadata reported advisories for pytest 8.4.2 and
-Pygments 2.19.2. Published fixed versions were pytest 9.0.3 and
-Pygments 2.20.0. PyPI reports that pytest 9.0.3 supports Python 3.10 or later.
-Run the 3.10/3.12 matrix and regenerate wheel hashes after approval,
-since language compatibility alone does not prove suite compatibility.
-Preserve the pinned FRR image until a separately qualified,
-approved update. Registry pin verification is not a complete
-vulnerability scan of OS packages or the image. [pytest advisory](https://osv.dev/vulnerability/GHSA-6w46-j5rx-g56g) ·
-[Pygments advisory](https://osv.dev/vulnerability/GHSA-5239-wwwm-4pmq)
+| Source and measure | Before | After |
+| --- | --- | --- |
+| PyPI, non-withdrawn CVEs across 17 pins | 2 | 0 |
+| npm audit, affected package entries including inherited findings | 11 (8 high, 2 moderate, 1 low) | 0 |
+| npm audit, distinct upstream advisory IDs | 13 | 0 |
+
+| Dependency and role | Affected lock | Remediation and advisory references |
+| --- | --- | --- |
+| pytest, direct development tool | 8.4.2 | 9.0.3, the published fix for unsafe temporary directory handling. Its declared Python minimum is 3.10. [Advisory](https://github.com/advisories/GHSA-6w46-j5rx-g56g) · [PyPI](https://pypi.org/project/pytest/9.0.3/) |
+| Pygments, transitive through pytest | 2.19.2 | 2.20.0 fixes the affected GUID lexer expression. [Advisory](https://github.com/advisories/GHSA-5239-wwwm-4pmq) · [PyPI](https://pypi.org/project/Pygments/2.20.0/) |
+| AJV, direct CI tool | 8.17.1 | 8.18.0 fixes the optional `$data` validation issue. The direct `ajv-formats` 3.0.1 entry inherited the AJV finding and its own pin remains valid. [Advisory](https://github.com/advisories/GHSA-2g4f-4pwh-qvx6) |
+| Mermaid, direct CI tool | 11.12.2 | 12.2.0 resolves published Mermaid issues and allows patched KaTeX within its declared range. [State diagrams](https://github.com/advisories/GHSA-ghcm-xqfw-q4vr) · [Diagram CSS](https://github.com/advisories/GHSA-xcj9-5m2h-648r) · [Gantt](https://github.com/advisories/GHSA-6m6c-36f7-fhxh) · [Configuration CSS](https://github.com/advisories/GHSA-87f9-hvmw-gh4p) · [Configuration APIs](https://github.com/advisories/GHSA-c4c3-pg64-4m4v) · [Sibling elements](https://github.com/advisories/GHSA-6x64-9x62-f2gx) · [Architecture diagrams](https://github.com/advisories/GHSA-3rrr-jr9j-h3q3) · [XY charts](https://github.com/advisories/GHSA-2v8p-3f2j-5mp7) · [Radar diagrams](https://github.com/advisories/GHSA-rhh3-jpg6-66xh) |
+| KaTeX, transitive through Mermaid | 0.16.47 | 0.18.10, above the first patched version 0.18.2. [Advisory](https://github.com/advisories/GHSA-238p-pmpm-9mq7) |
+| lodash-es, transitive in Mermaid's parser graph | Three nested copies of 4.17.21 | The new parser graph removes those copies. The remaining copy is 4.18.1. The earlier `@mermaid-js/parser`, Langium, Chevrotain, Chevrotain Allstar, and Chevrotain's CST and GAST packages inherited the original findings. [Template imports](https://github.com/advisories/GHSA-r5fr-rjxr-66jc) · [Prototype pollution](https://github.com/advisories/GHSA-xxjr-mmjv-4gpg) |
+
+Mermaid 11.16.1 removed the direct Mermaid findings in a trial lock.
+That lock still reported the KaTeX finding and the inherited Mermaid
+entry. Mermaid 12.2.0 is the first stable release whose dependency
+range admits KaTeX 0.18.2, avoiding an out-of-range override. Its
+Node 22.12 minimum is now enforced within the existing Node 22 series.
+The verified Node archive pin already satisfies it.
+[Mermaid 12.2.0 registry manifest](https://registry.npmjs.org/mermaid/12.2.0)
+
+All 38 SHA-256 hashes in the updated Python lock matched published
+non-yanked wheel metadata. Fresh Python 3.10 and 3.12 environments both
+passed hash-required, binary-only installation and `pip check`.
+The regenerated npm lock passed `npm ci --engine-strict` with package
+install scripts disabled. Both interpreters passed all 124 collected
+Pytest cases, with an exact match to the PART 10 test case list.
+Pytest 9's JUnit suite total includes 23 successful unittest subtests,
+so the suite attribute reads 147 and the XML contains 124 test case
+elements. Static checks, deterministic generation and drift checks,
+all 10 Mermaid diagrams, the pinned FRR parser, and all five offline
+topology schemas passed.
+
+The two feeds reported no unresolved advisories for these locks at scan
+time. This review covers the pinned development packages. Host OS
+packages, interpreter distributions, other standalone tools and the
+FRRouting image require their own scans. The live acceptance gate
+remains open.
+
+Repeat the npm scan with
+`npm --prefix ci audit --registry=https://registry.npmjs.org --json`.
+For Python, compare the `vulnerabilities` field at
+`https://pypi.org/pypi/{package}/{version}/json` for every version in
+`requirements-dev.txt`.

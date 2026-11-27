@@ -107,8 +107,9 @@ def usable_node(folder):
     if not (node.is_file() and npm.is_file()):
         return False
     env = {**os.environ, "PATH": str(folder) + os.pathsep + os.environ.get("PATH", "")}
-    return bool(re.fullmatch(r"v22\.\d+\.\d+", version(node))
-                and re.fullmatch(r"\d+\.\d+\.\d+", run(str(npm), "--version", capture=True, timeout=15, env=env).strip()))
+    release = re.fullmatch(r"v22\.(\d+)\.\d+", version(node))
+    return (release is not None and int(release[1]) >= 12
+            and bool(re.fullmatch(r"\d+\.\d+\.\d+", run(str(npm), "--version", capture=True, timeout=15, env=env).strip())))
 
 
 def node_folder():
@@ -117,7 +118,7 @@ def node_folder():
         no_links(configured)
         if usable_node(configured):
             return configured
-        raise ValueError("The local Node installation is incomplete or has the wrong version")
+        raise ValueError("The local Node installation is incomplete or has the wrong version (requires Node.js 22.12+ within 22.x)")
     system = shutil.which("node")
     npm = shutil.which("npm")
     if system and npm and Path(system).parent == Path(npm).parent and usable_node(Path(system).parent):
@@ -138,7 +139,7 @@ def install_node():
             archive.extractall(scratch, filter="data")
         staged = Path(scratch) / f"node-v{pin['version']}-linux-x64"
         if version(staged / "bin/node") != f"v{pin['version']}" or not usable_node(staged / "bin"):
-            raise ValueError("Verified Node archive did not provide Node 22 and npm")
+            raise ValueError("Verified Node archive did not provide Node.js 22.12+ within 22.x and npm")
         staged.rename(TOOLS / "node")
     return TOOLS / "node/bin"
 
@@ -224,7 +225,7 @@ def verify_installation():
         raise SetupBlocked("Project virtual environment missing. Run make setup.")
     node = node_folder()
     if node is None:
-        raise SetupBlocked("Node.js 22 and npm are required")
+        raise SetupBlocked("Node.js 22.12+ within 22.x and npm are required")
     clab_verification()
     env = {**os.environ, "PATH": str(node) + os.pathsep + os.environ.get("PATH", "")}
     verify_wheels(python)
@@ -253,9 +254,9 @@ def inspect():
         if not path:
             errors.append(f"{tool} missing")
     node = node_folder()
-    print(f"{'PASS' if node else 'BLOCKED'} Node.js 22 and npm")
+    print(f"{'PASS' if node else 'BLOCKED'} Node.js 22.12+ within 22.x and npm")
     if node is None:
-        errors.append("Node.js 22 and npm missing")
+        errors.append("Compatible Node.js 22.12+ within 22.x and npm missing")
     try:
         clab_verification()
         print("PASS verified Containerlab 0.72.0")

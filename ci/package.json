@@ -2,9 +2,9 @@
   "name": "backbone-ci",
   "private": true,
   "dependencies": {
-    "ajv": "8.17.1",
+    "ajv": "8.18.0",
     "ajv-formats": "3.0.1",
     "jsdom": "26.1.0",
-    "mermaid": "11.12.2"
+    "mermaid": "12.2.0"
   }
 }

@@ -58,9 +58,16 @@ def test_missing_and_wrong_node_version(monkeypatch, tmp_path):
     binaries.mkdir(parents=True)
     for name in ("node", "npm"):
         (binaries / name).touch()
-    monkeypatch.setattr(host_setup, "version", lambda _: "v24.1.0")
-    with pytest.raises(ValueError, match="wrong version"):
-        host_setup.node_folder()
+    node_version = Mock(side_effect=["v24.1.0", "v22.11.0", "v22.12.0"])
+    monkeypatch.setattr(host_setup, "version", node_version)
+    npm_version = Mock(return_value="10.9.0")
+    monkeypatch.setattr(host_setup, "run", npm_version)
+    for _ in range(2):
+        with pytest.raises(ValueError, match="wrong version"):
+            host_setup.node_folder()
+    npm_version.assert_not_called()
+    assert host_setup.node_folder() == binaries
+    npm_version.assert_called_once()
 
 
 def test_repeated_node_install_preserves_existing_version(monkeypatch, tmp_path):

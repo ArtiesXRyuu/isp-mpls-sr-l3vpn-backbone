@@ -90,12 +90,13 @@ check_mpls() {
     # A disposable LFIB and a loopback IP route exercise both kernel features.
     # The private namespace, all links and routes disappear when this shell exits.
     ip link set dev lo up &&
-        sysctl -qw net.mpls.platform_labels=24000 net.mpls.conf.lo.input=1 \
+        sysctl -qw net.mpls.platform_labels=65536 net.mpls.conf.lo.input=1 \
             net.mpls.ip_ttl_propagate=1 &&
+        [[ $(sysctl -n net.mpls.platform_labels) == 65536 ]] &&
         ip -f mpls route add 100 dev lo &&
         ip -4 route add 192.0.2.1/32 encap mpls 100 dev lo
 }
-probe 'mpls_router and mpls_iptunnel support, label capacity through 23999, and namespace MPLS sysctls' check_mpls
+probe 'mpls_router and mpls_iptunnel support, 65536 label entries, and namespace MPLS sysctls' check_mpls
 exit "$rc"
 PROBES
 then

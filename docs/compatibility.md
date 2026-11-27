@@ -54,8 +54,9 @@ Relevant references include the Linux kernel's
 
 - The [10.4.1 IS-IS manual](https://github.com/FRRouting/frr/blob/frr-10.4.1/doc/user/isisd.rst#segment-routing)
   describes SR-MPLS support as experimental and lists limitations including
-  level redistribution, Binding SIDs, SRMS, SRLB, and multiple SRGBs. The base
-  design uses a single level, one SRGB, and algorithm 0.
+  level redistribution, Binding SIDs, SRMS, and multiple SRGBs. The profile
+  uses one level, one SRGB, and algorithm 0. The SRLB documentation and
+  implementation are reconciled in the release investigation below.
 - The [10.4.1 BGP manual](https://github.com/FRRouting/frr/blob/frr-10.4.1/doc/user/bgp.rst#l3vpn-vrfs)
   documents VPN labels and describes LDP or BGP labeled unicast for transport.
   Qualify SR-MPLS independently by proving that Zebra installs the Prefix-SID
@@ -70,3 +71,42 @@ Relevant references include the Linux kernel's
   and evaluate a documented alternate FRR build or candidate before changing
   the design. A successful IS-IS adjacency or VPN route advertisement alone
   leaves the forwarding gate open.
+
+## FRRouting 10.4.1 SR-MPLS and VPNv4
+
+The experimental-status note lists SRLB as a limitation. The same
+release's CLI documents the optional `local-block` argument. In 10.4.1,
+`isis_sr_start()` calls the Zebra label manager for the SRLB and
+SRGB, and `sr_adj_sid_add_single()` allocates labels from the SRLB.
+The profile uses the release's default SRLB range explicitly and
+qualifies both its reservation and its installed Adj-SIDs.
+[IS-IS manual](https://github.com/FRRouting/frr/blob/frr-10.4.1/doc/user/isisd.rst#segment-routing)
+and [IS-IS SR implementation](https://github.com/FRRouting/frr/blob/frr-10.4.1/isisd/isis_sr.c)
+
+| Stage | Release-specific behavior and acceptance gate |
+| --- | --- |
+| Advertisement and SPF | IS-IS encodes SR capabilities in the router LSP and the indexed Node-SID under the loopback reachability TLV. The penultimate router computes implicit-null when the no-PHP flag is clear. Check the LSDB and the algorithm 0 route label. |
+| Reservation and allocation | IS-IS requests explicit SRGB and SRLB chunks. Zebra rejects conflicts and serves dynamic requests from the configured pool. The launch wrappers establish the dynamic range before clients request labels. Verify ownership and ranges with `show debugging label-table json`. |
+| Route and LFIB installation | `isis_zebra_add_nexthops()` includes Prefix-SID labels on unicast route next hops and SR MPLS operations. Zebra writes the IPv4 encap and LFIB actions via Linux netlink. Check both kernel tables and the FRR view. |
+| BGP next-hop tracking | `bgp_nht.c` evaluates the labeled next hop for MPLS VPN imports. Its update handler derives labeled validity from the label stack in the Zebra nexthop update. An established loopback session by itself leaves this gate open. |
+| VPN stack and egress | Zebra's recursive nexthop resolution prepends the resolved transport labels to the parent VPN service label. The VPN per-VRF binding programs a service-label pop toward the VRF interface. Check the installed two-label VRF route, PHP on the final provider link, and IPv4 at the correct access port. |
+
+Source references for the chain are [LSP generation](https://github.com/FRRouting/frr/blob/frr-10.4.1/isisd/isis_lsp.c),
+[IS-IS ZAPI](https://github.com/FRRouting/frr/blob/frr-10.4.1/isisd/isis_zebra.c),
+[Zebra label manager](https://github.com/FRRouting/frr/blob/frr-10.4.1/zebra/label_manager.c),
+[Zebra nexthop resolution](https://github.com/FRRouting/frr/blob/frr-10.4.1/zebra/zebra_nhg.c),
+[Zebra netlink encoding](https://github.com/FRRouting/frr/blob/frr-10.4.1/zebra/rt_netlink.c),
+[BGP next-hop tracking](https://github.com/FRRouting/frr/blob/frr-10.4.1/bgpd/bgp_nht.c),
+[BGP VPN labels](https://github.com/FRRouting/frr/blob/frr-10.4.1/bgpd/bgp_mplsvpn.c),
+and [Zebra VRF label installation](https://github.com/FRRouting/frr/blob/frr-10.4.1/zebra/zapi_msg.c).
+
+Upstream `isis_sr_topo1` covers IPv4 and IPv6 SR routes, labels, PHP
+variants, invalid SID and range configuration, and changes to the ring.
+`bgp_l3vpn_label_export` covers automatic VPN labels, local conflicts,
+and the dynamic-block configuration in an LDP-backed topology.
+The lab uses those component checks to inform its integrated, LDP-free
+SR-MPLS VPN test. The joint qualification remains open on the pinned image
+until the [Linux workflow](sr-mpls-validation.md) records the VRF route
+and actual packet stack. A version change has no verified requirement
+from the static checks. [IS-IS SR topotest](https://github.com/FRRouting/frr/tree/frr-10.4.1/tests/topotests/isis_sr_topo1)
+and [VPN label topotest](https://github.com/FRRouting/frr/tree/frr-10.4.1/tests/topotests/bgp_l3vpn_label_export)

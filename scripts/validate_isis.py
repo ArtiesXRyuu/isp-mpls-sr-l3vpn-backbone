@@ -13,7 +13,11 @@ from validate_topology import ROOT, read_design, require
 
 
 LDP_PROFILES = ("ldp", "ldp-vpn")
-PROFILES = ("base", "isis", *LDP_PROFILES)
+SR_PROFILE = "sr-mpls"
+MPLS_PROFILES = (*LDP_PROFILES, SR_PROFILE)
+VPN_PROFILES = ("ldp-vpn", SR_PROFILE)
+PROFILES = ("base", "isis", *MPLS_PROFILES)
+PLATFORM_LABELS = 65536
 PROCESS = "CORE"
 LOOPBACK_METRIC = 0
 
@@ -27,28 +31,46 @@ def backbone_links(links):
     return [link for link in links if link["role"] == "backbone"]
 
 
+def backbone_ports(links):
+    ports = {}
+    for link in backbone_links(links):
+        for endpoint in link["endpoints"]:
+            ports.setdefault(endpoint["device"], []).append(endpoint["interface"])
+    return {name: sorted(interfaces) for name, interfaces in ports.items()}
+
+
 def apply_profile(topology, devices, profile):
     if profile == "base":
         return
     for device in devices.values():
         role = device["role"]
         provider = role in {"provider_edge", "provider_core"}
-        vpn_ce = profile == "ldp-vpn" and role == "customer_edge"
+        vpn_ce = profile in VPN_PROFILES and role == "customer_edge"
         if not provider and not vpn_ce:
             continue
         name = device["runtime_name"]
         node = topology["topology"]["nodes"][name]
         config_profile = daemon_profile = profile
-        if profile == "ldp-vpn":
+        if vpn_ce:
+            config_profile, daemon_profile = "l3vpn", "base"
+        elif profile == "ldp-vpn":
             config_profile = "ldp" if role == "provider_core" else "l3vpn"
-            daemon_profile = "base" if vpn_ce else config_profile
+            daemon_profile = config_profile
         node["binds"] = [
             f"configs/{daemon_profile}/daemons:/etc/frr/daemons:ro",
             f"configs/{config_profile}/{name}.conf:/etc/frr/frr.conf:ro",
         ]
-        if profile in LDP_PROFILES:
+        if profile == SR_PROFILE and provider:
+            daemons = "daemons-pe" if role == "provider_edge" else "daemons-core"
+            node["binds"][0] = f"configs/sr-mpls/{daemons}:/etc/frr/daemons:ro"
+        if profile in MPLS_PROFILES:
             node["binds"].append("configs/ldp/start.sh:/etc/frr/ldp-start.sh:ro")
             node["cmd"] = "sh /etc/frr/ldp-start.sh"
+        if profile == SR_PROFILE and provider:
+            node["binds"].extend([
+                "configs/sr-mpls/label-manager.conf:/etc/frr/sr-label-manager.conf:ro",
+                "configs/sr-mpls/wait-label-manager.sh:/etc/frr/sr-wait-label-manager.sh:ro",
+            ])
 
 
 def read_config(path):

@@ -28,11 +28,12 @@ from validate_topology import LAB, ROOT, load, management_subnet, read_design, r
 RUNTIME = ROOT / "runtime"
 ACTIVE = RUNTIME / "active.json"
 OWNER = "org.isp-mpls-sr-l3vpn.deployment"
+FAULT_JOURNAL = "fault-recovery.json"
 
 
-def run(*args, capture=False, data=None, env=None):
+def run(*args, capture=False, data=None, env=None, timeout=None):
     return subprocess.run(args, check=True, text=True, cwd=ROOT, env=env,
-                          input=data, capture_output=capture)
+                          input=data, capture_output=capture, timeout=timeout)
 
 
 def output(*args):
@@ -154,7 +155,7 @@ def plan_interfaces(links, settings):
 
 
 def node_exec(node, *args, capture=False, data=None):
-    return run("docker", "exec", "-i", node["Id"], *args, capture=capture, data=data).stdout
+    return run("docker", "exec", "-i", node["Id"], *args, capture=capture, data=data, timeout=30).stdout
 
 
 def deploy(devices, links, settings, topology, lab_networks, *, profile):
@@ -257,12 +258,17 @@ def status(state):
         print(f"{name:9} {nodes[name]['State']['Status'] if name in nodes else 'missing'}")
     print(f"Management network: {network['Name'] if network else 'missing'}")
     print(f"Topology: {topology_path(state)}")
+    journal = topology_path(state).with_name(FAULT_JOURNAL)
+    if journal.exists():
+        print(f"Pending fault recovery: {journal}. Run make recover-fault.")
 
 
 def destroy(state):
     if state is None:
         print("No deployment recorded in this checkout.")
         return
+    require(not topology_path(state).with_name(FAULT_JOURNAL).exists(),
+            "Fault recovery is pending. Run make recover-fault before destroying the lab.")
     nodes, network = owned(state)
     if nodes:
         require(network is not None, "Management network is missing. Restore the Docker deployment context before cleanup.")

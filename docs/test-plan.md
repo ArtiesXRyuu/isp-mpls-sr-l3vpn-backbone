@@ -82,6 +82,15 @@ using the [SR-MPLS validation workflow](sr-mpls-validation.md).
 | SR06 | In each cross-tenant case, a temporary route via the source CE's PE delivers the sourced probe to the ingress PE. Capture 20 requests there, verify zero replies and zero target-interface delivery, and remove the temporary route. |
 | SR07 | Fault P1–P2, verify the alternate SR and VPN paths and repeat isolation. Restore the link, verify the primary forwarding path and rebuilt adjacency/SID state, then destroy the lab and verify owned-resource cleanup. |
 
+## PART 07 resilience acceptance
+
+The [PART 07 plan](failover-test-plan.md) defines link and core-router
+isolation, partition and restoration criteria. Verify routing and
+label transitions, tenant and management isolation, and source-bound
+probe behavior on both VPN profiles. Store the measured results and
+verify cleanup and return to primary forwarding. All live criteria
+remain open. See the [validation record](resilience-validation.md).
+
 ## Future runtime checks
 
 Execute VPN steady-state and failure checks independently in clean

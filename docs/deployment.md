@@ -103,3 +103,20 @@ ownership labels. It passes only owned nodes to Containerlab and removes the
 verified internal network by ID. Docker refuses removal if another container
 is still attached. Generated diagnostics stay under `runtime/`. A checkout
 without a deployment record has nothing to destroy.
+
+## Fault testing and recovery
+
+Use the VPN profiles with `make test-resilience PROFILE=ldp-vpn` or
+`make test-resilience PROFILE=sr-mpls SCENARIO=F02`. The runner needs
+host iproute2, util-linux `nsenter`, iputils and tcpdump, and access to
+raw ICMP and packet sockets in the lab namespaces. The checkout lock
+serializes testing, recovery, deployment and destruction.
+
+Use `make compare-resilience` from an empty deployment state. It
+qualifies the host, runs one profile per deployment, and destroys
+each before switching profiles. Keep report and packet capture files
+under the ignored runtime directory. If `make status` shows a pending
+journal after interruption, run `make recover-fault`. The journal
+lists any resources that require further recovery.
+
+[PART 07 procedure](resilience-validation.md) · [Safety and restart limitations](resilience.md)

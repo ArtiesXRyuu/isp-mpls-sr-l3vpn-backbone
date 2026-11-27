@@ -1,0 +1,19 @@
+flowchart LR
+    PE1["PE1"]
+    P1["P1"]
+    P2["P2"]
+    P3["P3"]
+    P4["P4"]
+    PE2["PE2"]
+
+    PE1 ---|F01 · metric 10| P1
+    P1 ---|F02 · metric 10| P2
+    P2 ---|F03 · metric 10| PE2
+    PE1 ---|F04 · metric 20| P3
+    P3 ---|F05 · metric 20| P4
+    P4 ---|F06 · metric 20| PE2
+
+    classDef primary fill:#e9f4ff,stroke:#336899
+    classDef alternate fill:#f2f3f5,stroke:#626c7a
+    class P1,P2 primary
+    class P3,P4 alternate

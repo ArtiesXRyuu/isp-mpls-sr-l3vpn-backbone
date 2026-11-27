@@ -1,6 +1,7 @@
 """Capture and correlate sourced ICMP traffic across the lab's MPLS hops."""
 
 from contextlib import contextmanager
+import ctypes
 from ipaddress import IPv4Address
 import os
 from pathlib import Path
@@ -8,6 +9,7 @@ import select
 import signal
 import struct
 import subprocess
+import sys
 import time
 
 from validate_topology import require
@@ -23,12 +25,23 @@ def namespace_command(node, *command):
     return ["nsenter", f"--net={namespace}", "--", *command]
 
 
+def supervise(parent):
+    """Arm Linux parent-death notification before entering a long-running command."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.prctl(1, signal.SIGTERM, 0, 0, 0) != 0:  # PR_SET_PDEATHSIG
+        raise OSError(ctypes.get_errno(), "Could not monitor the lab runner")
+    require(os.getppid() == parent, "The lab runner exited during process startup")
+
+
 @contextmanager
-def capture(node, port, path, *, direction="out"):
+def capture(node, port, path, *, direction="out", supervised=False):
+    command = ["tcpdump", "-n", "-p", "-i", port, "-Q", direction, "-U", "-s", "160",
+               "-w", "-", "ether proto 0x8847 or icmp"]
+    if supervised:
+        command[:0] = [sys.executable, str(Path(__file__).resolve()), str(os.getpid())]
     with path.open("wb") as output, subprocess.Popen(
-        namespace_command(node, "tcpdump", "-n", "-p", "-i", port,
-                          "-Q", direction, "-U", "-s", "160", "-w", "-", "ether proto 0x8847 or icmp"),
-        stdout=output, stderr=subprocess.PIPE, bufsize=0, env={**os.environ, "LC_ALL": "C"},
+        namespace_command(node, *command), stdout=output, stderr=subprocess.PIPE, bufsize=0,
+        env={**os.environ, "LC_ALL": "C"}, start_new_session=supervised,
     ) as process:
         diagnostics = []
         try:
@@ -61,7 +74,7 @@ def capture(node, port, path, *, direction="out"):
                 f"{path.name}: tcpdump failed. {''.join(diagnostics).strip()}")
 
 
-def echo_requests(path, source, target, *, df_size=None):
+def echo_requests(path, source, target, *, df_size=None, payload_prefix=None):
     """Yield ICMP identifiers, sequences, and label stacks from Ethernet pcap."""
     with path.open("rb") as capture_file:
         header = capture_file.read(24)
@@ -103,6 +116,8 @@ def echo_requests(path, source, target, *, df_size=None):
             ip_header = (packet[0] & 0xf) * 4
             if ip_header < 20 or len(packet) < ip_header + 8 or packet[ip_header] != 8:
                 continue
+            if payload_prefix is not None and not packet[ip_header + 8:].startswith(payload_prefix):
+                continue
             if df_size is not None:
                 size = int.from_bytes(packet[2:4], "big")
                 fragment = int.from_bytes(packet[6:8], "big")
@@ -122,3 +137,8 @@ def correlate_captures(paths, source, target, *, df_size=None):
         common = identifiers if common is None else common & identifiers
     require(common, f"No matching {source} to {target} ICMP echo request traversed every hop")
     return sorted(common)
+
+
+if __name__ == "__main__":
+    supervise(int(sys.argv[1]))
+    os.execvp(sys.argv[2], sys.argv[2:])

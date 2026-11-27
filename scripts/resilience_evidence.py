@@ -61,18 +61,19 @@ def storage(path, data):
 
 
 class Evidence:
-    def __init__(self, profile, nodes, devices, links, settings, network):
+    def __init__(self, profile, nodes, devices, links, settings, network, *, inventory=None):
         self.profile, self.nodes, self.devices, self.links = profile, nodes, devices, links
         self.settings, self.network = settings, network
         self.providers = provider_devices(devices)
         self.backbone = backbone_links(links)
         self.routers = {name: nodes[name] for name in self.providers}
         self.wire = neighbors_on_wire(self.backbone)
-        self.tenants, self.sites = read_services(devices, links, settings)
+        self.tenants, self.sites = ((inventory.tenants, inventory.sites) if inventory
+                                   else read_services(devices, links, settings))
         self.runtime_nodes = {device["runtime_name"]: nodes[name] for name, device in devices.items()}
         self.prefixes = {pe: self.providers[pe]["loopback_ipv4"] for pe in PES}
         self.sr = profile == SR_PROFILE
-        self.plan = load(ROOT / "inventory/segment-routing.yml") if self.sr else None
+        self.plan = (inventory.sr if inventory else load(ROOT / "inventory/segment-routing.yml")) if self.sr else None
         self.sids = validate_plan(self.plan, self.providers) if self.sr else {}
 
     def adjacency(self, name, cut):

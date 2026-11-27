@@ -1,0 +1,23 @@
+!
+router isis {{ process }}
+ net {{ device.isis_net }}
+ is-type level-2-only
+ metric-style wide
+ hostname dynamic
+{% if 'sr' in components %}
+{% include 'sr.conf.j2' %}
+{% endif %}
+!
+interface lo
+ ip router isis {{ process }}
+ isis passive
+ isis metric level-2 {{ loopback_metric }}
+!
+{% for interface, metric in endpoints %}
+interface {{ interface }}
+ ip router isis {{ process }}
+ isis circuit-type level-2-only
+ isis network point-to-point
+ isis metric level-2 {{ metric }}
+!
+{% endfor %}

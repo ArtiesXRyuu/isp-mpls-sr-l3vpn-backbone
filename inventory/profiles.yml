@@ -1,0 +1,16 @@
+# Variants select compatible command blocks, daemon flags, and startup sequencing.
+variants:
+  host:     {components: [], daemons: [], staged: false}
+  base:     {components: [base], daemons: [], staged: false}
+  isis:     {components: [base, isis], daemons: [isisd], staged: false}
+  ldp:      {components: [base, isis, ldp], daemons: [isisd, ldpd], staged: true}
+  vpn-pe:   {components: [base, isis, ldp, vpn], daemons: [isisd, ldpd, bgpd], staged: true}
+  vpn-ce:   {components: [base, ce], daemons: [], staged: true}
+  sr-core:  {components: [base, isis, sr], daemons: [isisd], staged: true}
+  sr-pe:    {components: [base, isis, sr, vpn], daemons: [isisd, bgpd], staged: true}
+profiles:
+  base:    {provider_edge: base, provider_core: base, customer_edge: base, test_host: host}
+  isis:    {provider_edge: isis, provider_core: isis, customer_edge: base, test_host: host}
+  ldp:     {provider_edge: ldp, provider_core: ldp, customer_edge: base, test_host: host}
+  ldp-vpn: {provider_edge: vpn-pe, provider_core: ldp, customer_edge: vpn-ce, test_host: host}
+  sr-mpls: {provider_edge: sr-pe, provider_core: sr-core, customer_edge: vpn-ce, test_host: host}

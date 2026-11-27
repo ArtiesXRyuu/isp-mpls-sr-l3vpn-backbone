@@ -1,0 +1,18 @@
+# FRR also starts mgmtd, zebra and staticd through watchfrr.
+# {{ description }}
+{% for daemon in ('bgpd', 'isisd', 'ldpd') %}
+{{ daemon }}={{ 'yes' if daemon in enabled else 'no' }}
+{% endfor %}
+vtysh_enable=yes
+{% for daemon in base_daemons %}
+{{ daemon }}_options="-A 127.0.0.1"
+{% endfor %}
+{% for daemon in enabled %}
+{{ daemon }}_options="-A 127.0.0.1"
+{% if sr %}
+{{ daemon }}_wrap="sh /etc/frr/sr-wait-label-manager.sh client"
+{% endif %}
+{% endfor %}
+{% if sr %}
+zebra_wrap="sh /etc/frr/sr-wait-label-manager.sh zebra"
+{% endif %}

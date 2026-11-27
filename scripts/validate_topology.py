@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the hand-authored topology against its design inventory."""
+"""Validate the lab inventory and tracked topology reference."""
 
 from collections import Counter, defaultdict
 from ipaddress import IPv4Interface, IPv4Network
@@ -17,7 +17,10 @@ LAB = "isp-mpls-sr-l3vpn"
 
 class UniqueKeys(yaml.SafeLoader):
     def construct_mapping(self, node, deep=False):
+        require(all(key.tag != "tag:yaml.org,2002:merge" for key, _ in node.value),
+                f"YAML merges are unsupported at {node.start_mark}")
         keys = [self.construct_object(key, deep=deep) for key, _ in node.value]
+        require(all(isinstance(key, str) for key in keys), f"YAML keys must be strings at {node.start_mark}")
         require(len(set(keys)) == len(keys), f"Duplicate YAML key at {node.start_mark}")
         return super().construct_mapping(node, deep=deep)
 
@@ -28,7 +31,7 @@ def require(condition, message):
 
 
 def load(path):
-    with path.open() as source:
+    with path.open(encoding="utf-8") as source:
         return yaml.load(source, Loader=UniqueKeys)
 
 
@@ -42,12 +45,8 @@ def management_subnet(text, networks):
     return subnet
 
 
-def read_design():
-    inventory = load(ROOT / "inventory/devices.yml")
+def validate_design(inventory, links, settings):
     devices = inventory["devices"]
-    links = load(ROOT / "inventory/links.yml")["links"]
-    settings = load(ROOT / "inventory/addressing.yml")
-    topology = load(ROOT / "topology.clab.yml")
     expected_roles = {device: role for role, names in {
         "provider_edge": ("PE1", "PE2"), "provider_core": ("P1", "P2", "P3", "P4"),
         "customer_edge": ("CE-A1", "CE-A2", "CE-B1", "CE-B2"),
@@ -129,6 +128,10 @@ def read_design():
             "Unexpected subnet overlap outside matching tenant links")
     management_subnet(settings["management"]["subnet_ipv4"], lab_networks)
 
+    return lab_networks, rendered_links
+
+
+def validate_reference_topology(topology, devices, rendered_links, image):
     config = topology["topology"]
     require(set(topology) == {"name", "mgmt", "topology"} and topology["name"] == LAB
             and topology["mgmt"] == {"network": f"{LAB}-mgmt", "external-access": False},
@@ -138,7 +141,7 @@ def read_design():
             and set(defaults) == {"kind", "image", "image-pull-policy", "restart-policy"}
             and defaults["kind"] == "linux" and defaults["restart-policy"] == "no"
             and defaults["image-pull-policy"] == "IfNotPresent"
-            and re.fullmatch(r"quay\.io/frrouting/frr:10\.4\.1@sha256:[0-9a-f]{64}", defaults["image"]),
+            and defaults["image"] == image,
             "Expected the pinned FRRouting Linux node defaults")
     require(set(config["nodes"]) == {d["runtime_name"] for d in devices.values()},
             "Containerlab node set differs from the inventory")
@@ -155,7 +158,17 @@ def read_design():
             == Counter(tuple(link["endpoints"]) for link in rendered_links)
             and all(set(link) == {"endpoints"} for link in config["links"]),
             "Containerlab links differ from the inventory")
-    return devices, links, settings, topology, lab_networks
+
+def read_design():
+    from automation.profiles import runtime_settings
+
+    inventory = load(ROOT / "inventory/devices.yml")
+    links = load(ROOT / "inventory/links.yml")["links"]
+    settings = load(ROOT / "inventory/addressing.yml")
+    topology = load(ROOT / "topology.clab.yml")
+    lab_networks, rendered_links = validate_design(inventory, links, settings)
+    validate_reference_topology(topology, inventory["devices"], rendered_links, runtime_settings()["frrouting"]["image"])
+    return inventory["devices"], links, settings, topology, lab_networks
 
 
 def validate_references():

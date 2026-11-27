@@ -13,10 +13,25 @@ The `sr-mpls` profile runs the same services over [IS-IS SR-MPLS](segment-routin
 Use an authorized Linux amd64 host or VM with local rootful Docker, the
 required kernel networking features, and permissions for Containerlab's host
 namespace and veth operations. Install GNU Make, Bash, iproute2, util-linux,
-procps, Python 3 with PyYAML, and Containerlab 0.72.0. Use the verified release
+procps, a Python 3.10 or later interpreter with venv support, and Containerlab 0.72.0. Use the verified release
 artifact and image in the [qualification record](runtime-qualification.md).
 Containerlab's host operations should run from an authorized administrative
 shell. The project commands do not invoke privilege escalation.
+
+Install the locked Python dependencies in a virtual environment.
+Generation and the offline test suite use PyYAML, Jinja2 and MarkupSafe.
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+```
+
+Activate the environment in the same shell that runs Make, or set
+`PYTHON=/absolute/path/to/.venv/bin/python` when invoking Make.
+Install tcpdump and iputils for the VPN capture and resilience tests.
+The [automation guide](network-automation.md) covers snapshot and
+health checks.
 
 Run the commands from the repository root using the same checkout and Docker
 daemon throughout the lab lifecycle.
@@ -120,3 +135,13 @@ journal after interruption, run `make recover-fault`. The journal
 lists any resources that require further recovery.
 
 [PART 07 procedure](resilience-validation.md) · [Safety and restart limitations](resilience.md)
+
+## Generated configuration and health
+
+Deploy renders and validates the profile before applying changes. The
+active deployment reads from its owned configuration snapshot.
+`make status` verifies the snapshot and shows pending fault recovery.
+Use `make collect-state` and `make healthcheck` for read-only observations.
+The full protocol test remains necessary for each profile.
+
+[Generation and drift](configuration-generation.md) · [Linux acceptance sequence](automation-validation.md)

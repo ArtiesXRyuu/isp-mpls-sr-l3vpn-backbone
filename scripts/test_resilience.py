@@ -17,16 +17,16 @@ import yaml
 
 from convergence_metrics import changes, ms, probe_metrics, probe_samples, stable_sequence, transition_bounds
 from fault_injection import (FaultJournal, Interrupted, checked_deployment, handle_signals,
-                             read_catalog, stamp)
-from lab import locked, local_docker, output, test_base_network, topology_path
+                             stamp)
+from lab import active, deployment_inventory, locked, local_docker, output, test_base_network, topology_path
 from mpls_capture import CaptureUnavailable, namespace_command
 from resilience_evidence import Evidence, IsolationFailure, Poller, command, storage
 from mpls_forwarding import verify_kernel_scope
 from test_isis import address, verify_steady_state
 from traffic_probe import Parameters, continuous, ensure_running, flows_for
 from validate_isis import VPN_PROFILES
-from validate_l3vpn import PES, opposite_pe, read_services
-from validate_topology import read_design, require
+from validate_l3vpn import PES, opposite_pe
+from validate_topology import require
 
 
 class Blocked(ValueError):
@@ -321,13 +321,14 @@ def options(args):
 def run_campaign(profile, scenario_ids, params, root=None):
     from resilience_reports import write_campaign
 
-    devices, links, settings, _, _ = read_design()
-    scenarios, _ = read_catalog(devices, links)
+    model = deployment_inventory(active(profile))
+    devices, links, settings = model.devices, model.links, model.settings
+    scenarios = model.scenarios
     require(scenario_ids and all(s in scenarios for s in scenario_ids), "Unknown or empty scenario selection")
     state, nodes, net = checked_deployment(profile, devices)
     profile = state["profile"]
     runtime = topology_path(state).parent
-    evidence = Evidence(profile, nodes, devices, links, settings, net)
+    evidence = Evidence(profile, nodes, devices, links, settings, net, inventory=model)
     journal = FaultJournal(state, nodes, links, evidence.sites, command)
     require(not journal.entries, "Pending fault recovery. Run make recover-fault first.")
     if root is None:
@@ -371,10 +372,9 @@ def run_campaign(profile, scenario_ids, params, root=None):
 
 
 def recover(profile=None):
-    devices, links, settings, _, _ = read_design()
-    state, nodes, _ = checked_deployment(profile, devices)
-    _, sites = read_services(devices, links, settings)
-    journal = FaultJournal(state, nodes, links, sites, command)
+    model = deployment_inventory(active(profile))
+    state, nodes, _ = checked_deployment(profile, model.devices)
+    journal = FaultJournal(state, nodes, model.links, model.sites, command)
     if not journal.entries:
         print("No fault recovery entries for the active deployment.")
         return
@@ -395,8 +395,8 @@ def main():
             if args.recover:
                 recover(args.profile)
                 return 0
-            devices, links, _, _, _ = read_design()
-            scenarios, defaults = read_catalog(devices, links)
+            model = deployment_inventory(active(args.profile))
+            scenarios, defaults = model.scenarios, model.measurement
             selected = args.scenario or list(scenarios)
             require(len(selected) == len(set(selected)), "Duplicate scenario selection")
             results = run_campaign(args.profile, selected, configured(defaults, options(args)))

@@ -22,3 +22,9 @@
   `docs/test-plan.md`. Report exact checks executed and the outcome, including
   blocked checks and the host/runtime used. Use observed evidence for lab and
   performance claims.
+
+- Treat the inventories and templates as the source for generated FRR
+  configurations, daemon files, and the base topology. Compare with
+  `make check-generated` and refresh reference files only through
+  `make sync-generated`. Keep deployed snapshots and local generated
+  builds out of commits.

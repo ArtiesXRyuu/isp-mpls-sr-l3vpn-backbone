@@ -16,7 +16,7 @@ from tempfile import mkdtemp
 
 import yaml
 
-from lab import json_ip, local_docker, locked, node_exec, prepare_test
+from lab import inventory_root, json_ip, local_docker, locked, node_exec, prepare_test
 from mpls_capture import (CaptureUnavailable, capture, correlate_captures, echo_requests,
                           namespace_command)
 from mpls_forwarding import (FIRST_DYNAMIC_LABEL, IMPLICIT_NULL, linux_hops, neighbors_on_wire,
@@ -26,7 +26,7 @@ from test_isis import (address, ping_loopbacks, primary_link_fault, show, verify
 from test_ldp import verify_label_tables, verify_sessions
 from validate_isis import PLATFORM_LABELS, backbone_links, provider_devices
 from validate_l3vpn import PES, VPN_PROFILE, opposite_pe, read_services, site_routes
-from validate_topology import ROOT, load, require
+from validate_topology import load, require
 
 
 ICMP_COUNTS = re.compile(r"(\d+) packets transmitted, (\d+)(?: packets)? received")
@@ -303,8 +303,9 @@ def check_service_data(nodes, routers, devices, sites, service_labels, paths, ev
 
 def run_vpn_tests(nodes, devices, links, runtime, *, transport, inspect_transport, verify_steady_transport,
                   force_ingress=False):
-    settings = load(ROOT / "inventory/addressing.yml")
-    tenants, sites = read_services(devices, links, settings)
+    inputs = inventory_root(runtime) / "inventory"
+    settings = load(inputs / "addressing.yml")
+    tenants, sites = read_services(devices, links, settings, document=load(inputs / "vpn-services.yml"))
     providers = provider_devices(devices)
     routers = {name: nodes[device["runtime_name"]] for name, device in providers.items()}
     backbone = backbone_links(links)

@@ -1,0 +1,17 @@
+frr defaults traditional
+{% if components != ['base'] %}
+hostname {{ name }}
+{% endif %}
+service integrated-vtysh-config
+{% if 'isis' in components %}
+{% include 'isis.conf.j2' %}
+{% endif %}
+{% if 'ldp' in components %}
+{% include 'ldp.conf.j2' %}
+{% endif %}
+{% if 'vpn' in components %}
+{% include 'vpn.conf.j2' %}
+{% endif %}
+{% if 'ce' in components %}
+{% include 'ce.conf.j2' %}
+{% endif %}

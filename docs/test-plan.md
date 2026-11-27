@@ -91,6 +91,15 @@ probe behavior on both VPN profiles. Store the measured results and
 verify cleanup and return to primary forwarding. All live criteria
 remain open. See the [validation record](resilience-validation.md).
 
+## PART 08 automation acceptance
+
+Qualify generated deployments and teardown for all five profiles.
+Verify the manifest, read-only mounts, candidate parser results, Linux
+interface and VRF setup, profile-specific health, and each existing
+protocol and resilience criterion. Retain separate evidence for
+offline generation and live acceptance. The live criteria remain
+open. See the [validation record](automation-validation.md).
+
 ## Future runtime checks
 
 Execute VPN steady-state and failure checks independently in clean

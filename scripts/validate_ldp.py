@@ -10,19 +10,20 @@ import sys
 
 import yaml
 
+from automation.profiles import BASELINE_PROTOCOLS
 from validate_isis import (PLATFORM_LABELS, apply_profile, backbone_links, backbone_ports,
                            check_frr_parser, provider_devices, validate_isis)
 from validate_topology import ROOT, read_design, require
 
 
-FEC_ACL = "CORE-LDP"
+FEC_ACL = BASELINE_PROTOCOLS["ldp_fec_filter"]
 
 
 def daemon_lines(path):
     return [line for line in path.read_text().splitlines() if line and not line.startswith("#")]
 
 
-def validate_ldp(devices, links, topology):
+def validate_ldp(devices, links, topology, *, config_root=ROOT, check_diagrams=True, report=True, profile_model=None):
     providers = provider_devices(devices)
     identities = {name: str(IPv4Interface(device["loopback_ipv4"]).ip)
                   for name, device in providers.items()}
@@ -33,11 +34,11 @@ def validate_ldp(devices, links, topology):
             "Expected six LDP identities and peer pairs on twelve provider eth1/eth2 endpoints")
     require(24000 <= PLATFORM_LABELS < 1 << 20, "The kernel label table must cover the planned SRGB")
 
-    config_dir = ROOT / "configs/ldp"
+    config_dir = config_root / "configs/ldp"
     paths = {name: config_dir / f"{device['runtime_name']}.conf" for name, device in providers.items()}
     require(set(config_dir.glob("*.conf")) == set(paths.values()),
             "Expected one integrated LDP configuration for each provider")
-    isis_daemons = daemon_lines(ROOT / "configs/isis/daemons")
+    isis_daemons = daemon_lines(config_root / "configs/isis/daemons")
     require("ldpd=no" in isis_daemons and "bgpd=no" in isis_daemons and "isisd=yes" in isis_daemons,
             "Unexpected IS-IS daemon configuration")
     expected_daemons = [line if line != "ldpd=no" else "ldpd=yes" for line in isis_daemons]
@@ -47,7 +48,7 @@ def validate_ldp(devices, links, topology):
     allowed_fecs = {f"access-list {FEC_ACL} permit {device['loopback_ipv4']} exact-match"
                     for device in providers.values()}
     for name, path in paths.items():
-        underlay = (ROOT / "configs/isis" / path.name).read_text().splitlines()
+        underlay = (config_root / "configs/isis" / path.name).read_text().splitlines()
         content = path.read_text().splitlines()
         require(content[:len(underlay)] == underlay, f"{name}: IS-IS configuration differs from isis profile")
         suffix = content[len(underlay):]
@@ -64,7 +65,7 @@ def validate_ldp(devices, links, topology):
         require(suffix[6:] == expected, f"{name}: unexpected LDP transport configuration")
 
     configured = deepcopy(topology)
-    apply_profile(configured, devices, "ldp")
+    apply_profile(configured, devices, "ldp", profile_model=profile_model)
     original = topology["topology"]["nodes"]
     running = configured["topology"]["nodes"]
     for name, device in devices.items():
@@ -81,18 +82,20 @@ def validate_ldp(devices, links, topology):
             }
         require(running[runtime] == expected, f"{name}: unexpected LDP startup command or mounts")
 
-    diagram = (ROOT / "diagrams/mpls-label-flow.mmd").read_text()
-    flow = re.findall(r'^    (\w+) -->\|"([^"]+)"\| (\w+)$', diagram, re.M)
-    expected_flow = {
-        (link["endpoints"][0]["device"], f"{path.title()} · {action}", link["endpoints"][1]["device"])
-        for path in ("primary", "alternate")
-        for link, action in zip((link for link in backbone_links(links) if link["backbone_path"] == path),
-                                ("push", "swap", "pop · IPv4"))
-    }
-    require(len(flow) == 6 and set(flow) == expected_flow,
-            "MPLS label-flow diagram differs from the provider link inventory")
-    print("PASS LDP static validation: six integrated profiles, six identities and peer pairs, "
-          "twelve backbone endpoints, provider /32 label policy, startup scope, and diagram", flush=True)
+    if check_diagrams:
+        diagram = (ROOT / "diagrams/mpls-label-flow.mmd").read_text()
+        flow = re.findall(r'^    (\w+) -->\|"([^"]+)"\| (\w+)$', diagram, re.M)
+        expected_flow = {
+            (link["endpoints"][0]["device"], f"{path.title()} · {action}", link["endpoints"][1]["device"])
+            for path in ("primary", "alternate")
+            for link, action in zip((link for link in backbone_links(links) if link["backbone_path"] == path),
+                                    ("push", "swap", "pop · IPv4"))
+        }
+        require(len(flow) == 6 and set(flow) == expected_flow,
+                "MPLS label-flow diagram differs from the provider link inventory")
+    if report:
+        print("PASS LDP static validation: six integrated profiles, six identities and peer pairs, "
+              "twelve backbone endpoints, provider /32 label policy, startup scope, and diagram", flush=True)
     return paths
 
 

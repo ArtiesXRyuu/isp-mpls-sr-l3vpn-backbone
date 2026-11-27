@@ -3,18 +3,21 @@
 
 from argparse import ArgumentParser
 from pathlib import Path
+import os
 import subprocess
 import sys
 from tempfile import mkdtemp
 
 import yaml
 
-from fault_injection import Interrupted, handle_signals, read_catalog
+from automation.generate_configs import Generator
+from automation.inventory_model import read_inventory
+from fault_injection import Interrupted, handle_signals
 from lab import RUNTIME, active, deploy, destroy, local_docker, locked
 from resilience_reports import write_comparison
 from test_resilience import add_parameters, configured, options, run_campaign
 from validate_isis import VPN_PROFILES
-from validate_topology import ROOT, read_design, require
+from validate_topology import ROOT, require
 
 
 def compare(params, scenarios):
@@ -26,17 +29,19 @@ def compare(params, scenarios):
     try:
         with handle_signals():
             preflight = subprocess.run(["bash", "scripts/preflight.sh"], cwd=ROOT, text=True,
-                                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=90)
+                                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=90,
+                                       env={**os.environ, "LAB_PYTHON": sys.executable})
             (root / "preflight.txt").write_text(preflight.stdout)
             if preflight.returncode:
                 print("BLOCKED host preflight failed. See preflight.txt in the comparison directory.", flush=True)
                 execution = {profile: {"status": "BLOCKED", "error": "Host preflight failed. See preflight.txt."}
                              for profile in VPN_PROFILES}
             else:
+                generator = Generator()
                 for profile in VPN_PROFILES:
                     cleanup_error = None
                     try:
-                        deploy(*read_design(), profile=profile)
+                        deploy(profile=profile, generator=generator)
                         reports = run_campaign(profile, scenarios, params, root / profile)
                         results[profile] = reports
                         statuses = {report["status"] for report in reports}
@@ -70,8 +75,8 @@ def main():
     try:
         local_docker()
         with locked():
-            devices, links, _, _, _ = read_design()
-            catalog, defaults = read_catalog(devices, links)
+            model = read_inventory()
+            catalog, defaults = model.scenarios, model.measurement
             scenarios = args.scenario or [f"F{i:02d}" for i in range(1, 11)]
             require(len(set(scenarios)) == len(scenarios) and all(s in catalog for s in scenarios),
                     "Invalid comparison scenario selection")

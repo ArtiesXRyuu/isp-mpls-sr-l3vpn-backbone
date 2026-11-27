@@ -1,0 +1,14 @@
+router bgp {{ asn }}
+ bgp router-id {{ router_id }}
+ no bgp default ipv4-unicast
+ neighbor {{ peer_ip }} remote-as {{ asn }}
+ neighbor {{ peer_ip }} update-source lo
+ !
+ address-family ipv4 vpn
+  neighbor {{ peer_ip }} activate
+  neighbor {{ peer_ip }} send-community extended
+ exit-address-family
+!
+{% for service in services %}
+{% include 'tenant.conf.j2' %}
+{% endfor %}

@@ -14,14 +14,17 @@ if [[ $(uname -s) != Linux || $(uname -m) != x86_64 ]]; then
 fi
 pass "Linux amd64, kernel $(uname -r)"
 
+python=${LAB_PYTHON:-python3}
 clab=${CLAB_BIN:-containerlab}
-if ! command -v "$clab" >/dev/null; then
-    blocked 'Containerlab 0.72.0 is missing (set CLAB_BIN to its executable)'
+if ! clab_pin=$("$python" scripts/network_automation.py containerlab-version); then
+    fail 'could not read the Containerlab version from inventory'
+elif ! command -v "$clab" >/dev/null; then
+    blocked "Containerlab $clab_pin is missing (set CLAB_BIN to its executable)"
 elif version=$("$clab" version 2>&1) &&
-     grep -Eq 'version:[[:space:]]+0\.72\.0[[:space:]]*$' <<< "$version"; then
-    pass 'Containerlab 0.72.0'
+     [[ $(awk '$1 == "version:" {print $2}' <<< "$version") == "$clab_pin" ]]; then
+    pass "Containerlab $clab_pin"
 else
-    fail 'Containerlab 0.72.0 is required'
+    fail "Containerlab $clab_pin is required"
 fi
 
 if command -v docker >/dev/null && docker_info=$(docker info --format '{{.ServerVersion}} {{json .SecurityOptions}}'); then
@@ -29,7 +32,7 @@ if command -v docker >/dev/null && docker_info=$(docker info --format '{{.Server
     if [[ $docker_info == *name=rootless* ]]; then
         blocked 'rootless Docker does not qualify for this host-namespace Containerlab deployment'
     fi
-    python3 scripts/lab.py check-management || result=1
+    "$python" scripts/lab.py check-management || result=1
 else
     blocked 'Docker client or daemon is unavailable'
     printf '%s\n' 'NOT RUN management subnet conflict checks'
@@ -103,7 +106,7 @@ then
     result=1
 fi
 
-if python3 - <<'RAW'
+if "$python" - <<'RAW'
 import socket
 import sys
 

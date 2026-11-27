@@ -1,0 +1,12 @@
+flowchart LR
+    Inputs["YAML inventories"] --> Model["Validated inventory model"]
+    Templates["Jinja2 templates"] --> Build["Deterministic profile builds"]
+    Model --> Build
+    Build --> Validators["Independent protocol checks"]
+    Validators --> References["Tracked reference drift checks"]
+    Validators --> Generated["Generated files and build hashes"]
+    Validators --> Preflight["Linux preflight and FRR parser"]
+    Preflight --> Snapshot["Read-only deployment snapshot"]
+    Snapshot --> Lifecycle["Containerlab and Linux setup"]
+    Lifecycle --> Health["Health, protocol tests and teardown"]
+    Snapshot --> Health

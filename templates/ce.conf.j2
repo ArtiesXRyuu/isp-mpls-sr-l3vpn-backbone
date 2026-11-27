@@ -1,0 +1,5 @@
+!
+{% for prefix, gateway in ce_routes.items() %}
+ip route {{ prefix }} {{ gateway }}
+{% endfor %}
+!

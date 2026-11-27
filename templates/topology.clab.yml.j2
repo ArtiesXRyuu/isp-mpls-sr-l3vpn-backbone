@@ -1,0 +1,30 @@
+# Use make deploy to prepare the isolated management network and apply addressing.
+name: {{ lab }}
+mgmt:
+  network: {{ lab }}-mgmt
+  external-access: false
+topology:
+  defaults:
+    kind: linux
+    image: {{ image }}
+    image-pull-policy: IfNotPresent
+    restart-policy: "no"
+  nodes:
+{% for name, node in nodes.items() %}
+{% if 'binds' in node %}
+    {{ name }}:
+      binds:
+{% for bind in node.binds %}
+        - {{ bind }}
+{% endfor %}
+{% if 'cmd' in node %}
+      cmd: {{ node.cmd }}
+{% endif %}
+{% else %}
+    {{ name }}: {cmd: {{ node.cmd }}}
+{% endif %}
+{% endfor %}
+  links:
+{% for link in links %}
+    - endpoints: {{ link.endpoints | tojson }}
+{% endfor %}

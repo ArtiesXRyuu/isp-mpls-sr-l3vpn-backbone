@@ -43,9 +43,9 @@ def validate_plan(plan, providers):
     return {name: lower + index for name, index in indexes.items()}
 
 
-def sr_config_lines(device, plan):
+def sr_config_lines(device, plan, *, config_root=ROOT):
     name = device["runtime_name"]
-    lines = (ROOT / "configs/isis" / f"{name}.conf").read_text().splitlines()
+    lines = (config_root / "configs/isis" / f"{name}.conf").read_text().splitlines()
     lower, upper = bounds(plan, "srgb")
     local_lower, local_upper = bounds(plan, "srlb")
     insert_at = lines.index("interface lo") - 1
@@ -55,7 +55,7 @@ def sr_config_lines(device, plan):
         f" segment-routing prefix {device['loopback_ipv4']} index {device['sr_prefix_sid_index']}",
     ]
     if device["role"] == "provider_edge":
-        vpn = (ROOT / "configs/l3vpn" / f"{name}.conf").read_text().splitlines()
+        vpn = (config_root / "configs/l3vpn" / f"{name}.conf").read_text().splitlines()
         lines.extend(vpn[vpn.index("router bgp 65000"):])
     return lines
 
@@ -71,19 +71,19 @@ def verify_daemons(lines, expected):
     require(lines == expected, "Unexpected SR daemon scope or label-manager startup options")
 
 
-def validate_sr_mpls(devices, links, topology):
+def validate_sr_mpls(devices, links, topology, *, config_root=ROOT, plan=None, check_diagrams=True, report=True, profile_model=None):
     providers = provider_devices(devices)
-    plan = load(ROOT / "inventory/segment-routing.yml")
+    plan = load(ROOT / "inventory/segment-routing.yml") if plan is None else plan
     labels = validate_plan(plan, providers)
     ports = backbone_ports(links)
     require(ports == {name: ["eth1", "eth2"] for name in providers},
             "Expected twelve provider backbone MPLS endpoints")
-    config = ROOT / "configs/sr-mpls"
+    config = config_root / "configs/sr-mpls"
     label_config = config / "label-manager.conf"
     start, end = bounds(plan, "dynamic")
     require(label_config.read_text().splitlines() == [f"mpls label dynamic-block {start} {end}"],
             "Zebra must configure the isolated dynamic label pool")
-    daemons = daemon_lines(ROOT / "configs/isis/daemons")
+    daemons = daemon_lines(config_root / "configs/isis/daemons")
     wrapper = "sh /etc/frr/sr-wait-label-manager.sh"
     core = [*daemons, f'isisd_wrap="{wrapper} client"', f'zebra_wrap="{wrapper} zebra"']
     edge = [line if line != "bgpd=no" else "bgpd=yes" for line in core]
@@ -95,12 +95,12 @@ def validate_sr_mpls(devices, links, topology):
     require(set(config.glob("*.conf")) == {*paths.values(), label_config},
             "Expected six provider SR configs and one Zebra label-manager config")
     for name, path in paths.items():
-        verify_provider_config(name, path.read_text().splitlines(), sr_config_lines(providers[name], plan))
+        verify_provider_config(name, path.read_text().splitlines(), sr_config_lines(providers[name], plan, config_root=config_root))
 
     rendered = deepcopy(topology)
-    apply_profile(rendered, devices, SR_PROFILE)
+    apply_profile(rendered, devices, SR_PROFILE, profile_model=profile_model)
     previous = deepcopy(topology)
-    apply_profile(previous, devices, "ldp-vpn")
+    apply_profile(previous, devices, "ldp-vpn", profile_model=profile_model)
     for name, device in devices.items():
         runtime = device["runtime_name"]
         actual = rendered["topology"]["nodes"][runtime]
@@ -120,20 +120,22 @@ def validate_sr_mpls(devices, links, topology):
             "cmd": "sh /etc/frr/ldp-start.sh",
         }, f"{name}: unexpected SR startup or mounts")
 
-    diagram = (ROOT / "diagrams/sr-mpls-topology.mmd").read_text()
-    edges = re.findall(r"^    (\w+) --- (\w+)$", diagram, re.M)
-    expected = {tuple(end["device"] for end in link["endpoints"]) for link in backbone_links(links)}
-    require(len(edges) == 6 and set(edges) == expected, "SR diagram differs from the provider link graph")
-    identities = re.findall(r'^    (\w+)\["\w+ · (\d+)"\]$', diagram, re.M)
-    require(len(identities) == 6 and {name: int(label) for name, label in identities} == labels,
-            "SR diagram differs from the nominal Prefix-SID labels")
-    stack = (ROOT / "diagrams/sr-mpls-label-stack.mmd").read_text()
-    require(re.findall(r'^    \w+ -->\|"([^"]+)"\| \w+$', stack, re.M) == [
-        "IPv4", f"Outer {labels['PE2']} / inner VPN", f"Outer {labels['PE2']} / same VPN",
-        "VPN label only", "IPv4 on tenant access port",
-    ], "SR label stack diagram differs from intended push, swap, PHP, and VPN pop")
-    print("PASS SR-MPLS static validation: six Node-SIDs, disjoint label blocks, twelve backbone ports, "
-          "PE-only BGP, LDP disabled, unchanged VPN policies and CE routes", flush=True)
+    if check_diagrams:
+        diagram = (ROOT / "diagrams/sr-mpls-topology.mmd").read_text()
+        edges = re.findall(r"^    (\w+) --- (\w+)$", diagram, re.M)
+        expected = {tuple(end["device"] for end in link["endpoints"]) for link in backbone_links(links)}
+        require(len(edges) == 6 and set(edges) == expected, "SR diagram differs from the provider link graph")
+        identities = re.findall(r'^    (\w+)\["\w+ · (\d+)"\]$', diagram, re.M)
+        require(len(identities) == 6 and {name: int(label) for name, label in identities} == labels,
+                "SR diagram differs from the nominal Prefix-SID labels")
+        stack = (ROOT / "diagrams/sr-mpls-label-stack.mmd").read_text()
+        require(re.findall(r'^    \w+ -->\|"([^"]+)"\| \w+$', stack, re.M) == [
+            "IPv4", f"Outer {labels['PE2']} / inner VPN", f"Outer {labels['PE2']} / same VPN",
+            "VPN label only", "IPv4 on tenant access port",
+        ], "SR label stack diagram differs from intended push, swap, PHP, and VPN pop")
+    if report:
+        print("PASS SR-MPLS static validation: six Node-SIDs, disjoint label blocks, twelve backbone ports, "
+              "PE-only BGP, LDP disabled, unchanged VPN policies and CE routes", flush=True)
     return {**paths, "label-manager": label_config}
 
 

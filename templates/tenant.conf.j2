@@ -1,0 +1,27 @@
+{% for prefix, gateway in service.routes.items() %}
+ip route {{ prefix }} {{ gateway }} vrf {{ service.vrf }}
+{% endfor %}
+{% for policy, prefixes in service.policies %}
+{% for prefix in prefixes %}
+ip prefix-list {{ policy }} seq {{ loop.index * 10 }} permit {{ prefix }}
+{% endfor %}
+route-map {{ policy }} permit 10
+ match ip address prefix-list {{ policy }}
+!
+{% endfor %}
+router bgp {{ asn }} vrf {{ service.vrf }}
+ bgp router-id {{ router_id }}
+ address-family ipv4 unicast
+  redistribute static route-map {{ service.local }}
+  rd vpn export {{ service.rd }}
+  rt vpn import {{ service.rt }}
+  rt vpn export {{ service.rt }}
+  label vpn export allocation-mode per-vrf
+  label vpn export auto
+  nexthop vpn export {{ router_id }}
+  route-map vpn export {{ service.local }}
+  route-map vpn import {{ service.remote }}
+  import vpn
+  export vpn
+ exit-address-family
+!

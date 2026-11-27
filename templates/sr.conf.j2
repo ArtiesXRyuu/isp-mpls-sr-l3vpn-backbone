@@ -1,0 +1,3 @@
+ segment-routing global-block {{ sr.srgb.lower }} {{ sr.srgb.upper }} local-block {{ sr.srlb.lower }} {{ sr.srlb.upper }}
+ segment-routing on
+ segment-routing prefix {{ device.loopback_ipv4 }} index {{ device.sr_prefix_sid_index }}

@@ -33,6 +33,12 @@ recovery, and LDP versus SR-MPLS convergence reporting. Run
 commands and their remaining acceptance criteria are in the
 [PART 07 validation record](docs/resilience-validation.md).
 
+PART 08 generates all five profiles from validated YAML and checks
+tracked reference drift. Deployments use a read-only, hashed
+configuration snapshot. See the [automation guide](docs/network-automation.md)
+and [PART 08 validation record](docs/automation-validation.md).
+Runtime acceptance for PART 02–08 remains open.
+
 ## Network design
 
 Provider AS **65000** connects **PE1 (Ankara)** and **PE2 (Istanbul)** over two

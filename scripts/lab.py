@@ -17,12 +17,13 @@ from uuid import uuid4
 
 import yaml
 
-from validate_isis import (LDP_PROFILES, MPLS_PROFILES, PLATFORM_LABELS, PROFILES, SR_PROFILE,
-                           VPN_PROFILES, apply_profile, backbone_ports, provider_devices, validate_isis)
-from validate_ldp import validate_ldp
-from validate_l3vpn import VPN_PROFILE, validate_l3vpn
-from validate_sr_mpls import validate_sr_mpls
-from validate_topology import LAB, ROOT, load, management_subnet, read_design, require
+from automation.manifest import (DEPLOYMENT_MANIFEST, SNAPSHOT, TOPOLOGY, deployment_metadata,
+                                 digest, json_bytes, safe_path, verify_deployment, write_tree)
+from automation.profiles import BASE_DAEMONS, BASE_NETWORK, HOST_GATEWAY, MPLS_NETWORK, runtime_settings
+from validate_isis import backbone_ports, check_frr_parser, PROFILES, provider_devices
+from validate_l3vpn import VPN_PROFILE
+from validate_topology import LAB, ROOT, load, management_subnet, require
+
 
 
 RUNTIME = ROOT / "runtime"
@@ -87,9 +88,13 @@ def locked():
 
 
 def active(expected_profile=None):
+    require(not ACTIVE.is_symlink(), "Invalid active deployment record")
     if not ACTIVE.exists():
         return None
-    state = json.loads(ACTIVE.read_text())
+    state = json.loads(ACTIVE.read_text(encoding="utf-8"))
+    require(("schema" not in state and "manifest_sha256" not in state) or
+            (state.get("schema") == 2 and re.fullmatch(r"[a-f0-9]{64}", state.get("manifest_sha256", ""))),
+            "Invalid deployment record schema or manifest hash")
     require(re.fullmatch(r"[0-9a-f]{32}", state["token"]), "Invalid deployment token")
     # PART 02 deployment records predate profile selection.
     state.setdefault("profile", "base")
@@ -158,39 +163,84 @@ def node_exec(node, *args, capture=False, data=None):
     return run("docker", "exec", "-i", node["Id"], *args, capture=capture, data=data, timeout=30).stdout
 
 
-def deploy(devices, links, settings, topology, lab_networks, *, profile):
-    require(active() is None, "A deployment is already recorded. Run make status or make destroy.")
-    if profile != "base":
-        validate_isis(devices, links, settings)
-    if profile in LDP_PROFILES:
-        validate_ldp(devices, links, topology)
-    if profile in VPN_PROFILES:
-        validate_l3vpn(devices, links, settings, topology)
-    if profile == SR_PROFILE:
-        validate_sr_mpls(devices, links, topology)
-    mpls_ports = backbone_ports(links) if profile in MPLS_PROFILES else {}
-    apply_profile(topology, devices, profile)
-    run("bash", str(ROOT / "scripts/preflight.sh"))
-    subnet = checked_management(settings, lab_networks)
-    names = list(topology["topology"]["nodes"])
-    require(not containers(names), "An existing container uses a lab node name")
-    image = topology["topology"]["defaults"]["image"]
-    run("docker", "pull", image)
+def require_no_pending_recovery():
+    require(not any(RUNTIME.glob(f"*/{FAULT_JOURNAL}")),
+            "A fault recovery journal remains. Recover the recorded deployment before changing configurations.")
 
-    token = uuid4().hex
-    state = {"token": token, "daemon": output("docker", "info", "--format", "{{.ID}}"),
-             "nodes": names, "profile": profile}
-    path = topology_path(state)
-    path.parent.mkdir()
+
+def inventory_root(runtime):
+    path = safe_path(runtime, SNAPSHOT)
+    return path if path.is_dir() else ROOT
+
+
+def deployment_inventory(state):
+    from automation.inventory_model import read_inventory
+
+    require(state is not None, "No deployment recorded. Run make deploy for the required profile.")
+    root = ROOT
+    if state.get("schema") == 2:
+        directory = topology_path(state).parent
+        verify_deployment(directory, state)
+        root = safe_path(directory, SNAPSHOT)
+    return read_inventory(root)
+
+
+def prepare_snapshot(state, files, topology, subnet):
+    directory = topology_path(state).parent
+    directory.mkdir()
+    snapshot = safe_path(directory, SNAPSHOT)
+    snapshot.mkdir()
+    write_tree(snapshot, files, readonly=True)
     topology["mgmt"].update({"network": network_name(state), "ipv4-subnet": subnet})
-    topology["topology"]["defaults"]["labels"] = {OWNER: token}
+    topology["topology"]["defaults"]["labels"] = {OWNER: state["token"]}
     for node in topology["topology"]["nodes"].values():
         if "binds" in node:
-            node["binds"] = [str(ROOT / bind) for bind in node["binds"]]
-    path.write_text(yaml.safe_dump(topology, sort_keys=False))
-    pending = path.parent / "active.json"
-    pending.write_text(json.dumps(state))
+            binds = []
+            for bind in node["binds"]:
+                source, destination, mode = bind.split(":")
+                binds.append(f"{safe_path(snapshot, source)}:{destination}:{mode}")
+            node["binds"] = binds
+    rendered = yaml.safe_dump(topology, sort_keys=False).encode("utf-8")
+    metadata = deployment_metadata(ROOT, state, subnet, files, rendered)
+    manifest = json_bytes(metadata)
+    write_tree(directory, {TOPOLOGY: rendered, DEPLOYMENT_MANIFEST: manifest}, readonly=True)
+    state["manifest_sha256"] = digest(manifest)
+    verify_deployment(directory, state)
+    pending = directory / "active.json"
+    pending.write_bytes(json_bytes(state))
     pending.replace(ACTIVE)
+    return snapshot
+
+
+def deploy(*, profile, generator=None):
+    from automation.generate_configs import Generator
+    from automation.render_topology import parse_topology
+    from automation.report import check_references
+
+    require(active() is None, "A deployment is already recorded. Run make status or make destroy.")
+    require_no_pending_recovery()
+    generator = Generator() if generator is None else generator
+    model = generator.model
+    require(profile in model.profiles, f"Unknown profile {profile}")
+    files = generator.builds[profile]
+    topology = parse_topology(files[TOPOLOGY])
+    devices, links, settings = model.devices, model.links, model.settings
+    roles, variants = model.profiles[profile], model.variants
+    mpls_ports = backbone_ports(links) if variants[roles["provider_core"]]["staged"] else {}
+    names = list(topology["topology"]["nodes"])
+    image = model.runtime["frrouting"]["image"]
+    with generator.validated_references() as candidate:
+        require(not check_references(generator), "Tracked configuration drift. Run make check-generated.")
+        run("bash", str(ROOT / "scripts/preflight.sh"), env={**os.environ, "LAB_PYTHON": sys.executable})
+        subnet = checked_management(settings, model.networks)
+        require(not containers(names), "An existing container uses a lab node name")
+        run("docker", "pull", image)
+        check_frr_parser(image, {name: candidate / name for name in files if name.endswith(".conf")})
+
+    token = uuid4().hex
+    state = {"schema": 2, "token": token, "daemon": output("docker", "info", "--format", "{{.ID}}"),
+             "nodes": names, "profile": profile}
+    snapshot = prepare_snapshot(state, files, topology, subnet)
 
     try:
         run("docker", "network", "create", "--driver", "bridge", "--internal",
@@ -208,38 +258,29 @@ def deploy(devices, links, settings, topology, lab_networks, *, profile):
             for endpoint, mtu, vrf in interfaces[canonical]:
                 args.extend((endpoint["interface"], endpoint["ipv4"], str(mtu),
                              vrf or "-", str(settings["tenant_vrfs"].get(vrf, "-"))))
-            node_exec(node, "sh", "-s", "--", *args, data=(ROOT / "configs/base/network.sh").read_text())
+            node_exec(node, "sh", "-s", "--", *args, data=(snapshot / BASE_NETWORK).read_text(encoding="utf-8"))
             if canonical in gateways:
                 node_exec(node, "sh", "-s", "--", *gateways[canonical],
-                          data=(ROOT / "configs/hosts/gateway.sh").read_text())
+                          data=(snapshot / HOST_GATEWAY).read_text(encoding="utf-8"))
             if canonical in mpls_ports:
-                node_exec(node, "sh", "-s", "--", str(PLATFORM_LABELS), *mpls_ports[canonical],
-                          data=(ROOT / "configs/ldp/network.sh").read_text())
+                node_exec(node, "sh", "-s", "--", str(model.runtime["protocols"]["mpls_platform_labels"]), *mpls_ports[canonical],
+                          data=(snapshot / MPLS_NETWORK).read_text(encoding="utf-8"))
         if profile == "isis":
             for canonical, device in provider_devices(devices).items():
                 node = nodes[device["runtime_name"]]
-                ready_router(node, canonical, "isisd")
+                ready_router(node, canonical, "isisd", expected_version=model.runtime["frrouting"]["version"])
                 # The image starts FRR before Containerlab and network.sh finish
                 # configuring data links. Replay only isisd's integrated config.
                 node_exec(node, "vtysh", "-d", "isisd", "-b")
-        if profile in MPLS_PROFILES:
-            providers = provider_devices(devices)
-            staged = {name: device for name, device in devices.items() if name in providers
-                      or (profile in VPN_PROFILES and device["role"] == "customer_edge")}
-            for device in staged.values():
-                node_exec(nodes[device["runtime_name"]], "touch", "/run/isp-mpls-ready")
-            for canonical, device in staged.items():
-                node = nodes[device["runtime_name"]]
-                daemons = ["zebra", "mgmtd", "staticd"]
-                if canonical in providers:
-                    daemons.append("isisd")
-                    if profile in LDP_PROFILES:
-                        daemons.append("ldpd")
-                if profile in VPN_PROFILES and device["role"] == "provider_edge":
-                    daemons.append("bgpd")
-                for daemon in daemons:
-                    ready_router(node, canonical, daemon, attempts=120)
-                node_exec(node, "vtysh", "-b")
+        staged = {name: device for name, device in devices.items() if variants[roles[device["role"]]]["staged"]}
+        for device in staged.values():
+            node_exec(nodes[device["runtime_name"]], "touch", "/run/isp-mpls-ready")
+        for canonical, device in staged.items():
+            node = nodes[device["runtime_name"]]
+            for daemon in (*BASE_DAEMONS, *variants[roles[device["role"]]]["daemons"]):
+                ready_router(node, canonical, daemon, attempts=120,
+                             expected_version=model.runtime["frrouting"]["version"])
+            node_exec(node, "vtysh", "-b")
     except (ValueError, OSError, subprocess.SubprocessError):
         print("Deployment incomplete. Run make status and make destroy to inspect or clean owned resources.",
               file=sys.stderr)
@@ -261,6 +302,11 @@ def status(state):
     journal = topology_path(state).with_name(FAULT_JOURNAL)
     if journal.exists():
         print(f"Pending fault recovery: {journal}. Run make recover-fault.")
+    if state.get("schema") == 2:
+        manifest = verify_deployment(topology_path(state).parent, state)
+        print(f"PASS configuration snapshot integrity ({manifest['runtime_validation']} runtime acceptance)")
+    else:
+        print("Configuration snapshot integrity: NOT RUN (legacy deployment)")
 
 
 def destroy(state):
@@ -272,6 +318,8 @@ def destroy(state):
     nodes, network = owned(state)
     if nodes:
         require(network is not None, "Management network is missing. Restore the Docker deployment context before cleanup.")
+        if state.get("schema") == 2:
+            verify_deployment(topology_path(state).parent, state)
         clab(state, "destroy", "--keep-mgmt-net", "--node-filter", ",".join(nodes))
     remaining, network = owned(state)
     require(not remaining, "Containerlab left containers behind. Correct the error and retry make destroy.")
@@ -296,20 +344,22 @@ def ip_addresses(node):
     }
 
 
-def ready_router(node, canonical, daemon="zebra", *, attempts=20):
+def ready_router(node, canonical, daemon="zebra", *, attempts=20, expected_version=None):
+    if expected_version is None:
+        expected_version = runtime_settings()["frrouting"]["version"]
     for _ in range(attempts):
         version = subprocess.run(["docker", "exec", node["Id"], "vtysh", "-d", daemon, "-c", "show version"],
                                  text=True, capture_output=True)
-        if version.returncode == 0 and re.search(r"FRRouting 10\.4\.1(?:[_\s]|$)", version.stdout):
+        if version.returncode == 0 and re.search(rf"FRRouting {re.escape(expected_version)}(?:[_\s]|$)", version.stdout):
             break
         time.sleep(0.5)
     else:
-        raise ValueError(f"{canonical}: FRRouting 10.4.1 {daemon} did not become ready: {version.stderr.strip()}")
+        raise ValueError(f"{canonical}: FRRouting {expected_version} {daemon} did not become ready: {version.stderr.strip()}")
     node_exec(node, "pidof", daemon, capture=True)
 
 
 def validate_node(node, canonical, device, interfaces, gateway, settings, subnet, *,
-                  expect_isis, expect_ldp, expect_bgp):
+                  expect_isis, expect_ldp, expect_bgp, frr_version):
     mgmt = settings["management"]
     links = {interface["ifname"]: interface for interface in json_ip(node, "-d", "link", "show")}
     addresses = ip_addresses(node)
@@ -370,15 +420,15 @@ def validate_node(node, canonical, device, interfaces, gateway, settings, subnet
     ldpd = node_exec(node, "sh", "-c", "pidof ldpd || :", capture=True).strip()
     require(bool(ldpd) == expect_ldp, f"{canonical}: unexpected ldpd process state")
     if gateway is None:
-        ready_router(node, canonical)
+        ready_router(node, canonical, expected_version=frr_version)
     if expect_isis:
         for daemon in ("watchfrr", "mgmtd", "staticd"):
             node_exec(node, "pidof", daemon, capture=True)
-        ready_router(node, canonical, "isisd")
+        ready_router(node, canonical, "isisd", expected_version=frr_version)
     if expect_ldp:
-        ready_router(node, canonical, "ldpd")
+        ready_router(node, canonical, "ldpd", expected_version=frr_version)
     if expect_bgp:
-        ready_router(node, canonical, "bgpd")
+        ready_router(node, canonical, "bgpd", expected_version=frr_version)
     return links
 
 
@@ -413,7 +463,11 @@ def test_base_network(state, devices, links, settings):
             "Docker management subnet differs from the deployment")
     interfaces, gateways = plan_interfaces(links, settings)
     profile = state["profile"]
-    isis_providers = provider_devices(devices) if profile != "base" else {}
+    from automation.profiles import read_profiles
+
+    sources = inventory_root(topology_path(state).parent)
+    profiles, variants = read_profiles(sources)
+    frr_version = runtime_settings(sources)["frrouting"]["version"]
     device_links = {}
     for canonical, device in devices.items():
         node = nodes[device["runtime_name"]]
@@ -421,11 +475,12 @@ def test_base_network(state, devices, links, settings):
         require(set(attached) == {network["Name"]} and
                 IPv4Address(attached[network["Name"]]["IPAddress"]) in subnet,
                 f"{canonical}: unexpected Docker network attachment")
+        daemons = variants[profiles[profile][device["role"]]]["daemons"]
         device_links[canonical] = validate_node(node, canonical, device, interfaces[canonical],
                                                 gateways.get(canonical), settings, subnet,
-                                                expect_isis=canonical in isis_providers,
-                                                expect_ldp=canonical in isis_providers and profile in LDP_PROFILES,
-                                                expect_bgp=profile in VPN_PROFILES and device["role"] == "provider_edge")
+                                                expect_isis="isisd" in daemons,
+                                                expect_ldp="ldpd" in daemons, expect_bgp="bgpd" in daemons,
+                                                frr_version=frr_version)
     macs = [device_links[end["device"]][end["interface"]]["address"]
             for link in links for end in link["endpoints"]]
     require(len(macs) == len(set(macs)) == 28, "Data interface MACs must be unique")
@@ -449,20 +504,22 @@ def test_base_network(state, devices, links, settings):
 def prepare_test(profile):
     state = active(profile)
     require(state is not None, f"No deployment recorded. Run make deploy PROFILE={profile} first.")
-    devices, links, settings, _, _ = read_design()
-    nodes = test_base_network(state, devices, links, settings)
-    return nodes, devices, links, topology_path(state).parent
+    model = deployment_inventory(state)
+    nodes = test_base_network(state, model.devices, model.links, model.settings)
+    return nodes, model.devices, model.links, topology_path(state).parent
 
 
 def main(action, profile):
     local_docker()
     if action == "check-management":
-        _, _, settings, _, allocations = read_design()
-        checked_management(settings, allocations)
+        from automation.inventory_model import read_inventory
+
+        model = read_inventory()
+        checked_management(model.settings, model.networks)
         return
     with locked():
         if action == "deploy":
-            deploy(*read_design(), profile=profile or "base")
+            deploy(profile=profile or "base")
         elif action in ("status", "destroy"):
             (status if action == "status" else destroy)(active(profile))
         else:
@@ -477,6 +534,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         main(args.action, args.profile)
+    except ModuleNotFoundError as exc:
+        sys.exit(f"FAIL missing {exc.name}. Install the pinned requirements in the selected Python environment.")
     except (ValueError, KeyError, IndexError, TypeError, OSError, subprocess.SubprocessError, yaml.YAMLError) as exc:
         if isinstance(exc, subprocess.CalledProcessError) and exc.stderr:
             print(exc.stderr.strip(), file=sys.stderr)

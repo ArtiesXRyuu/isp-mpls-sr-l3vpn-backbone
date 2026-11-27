@@ -9,17 +9,15 @@ import sys
 
 import yaml
 
+from automation.profiles import (BASELINE_PROTOCOLS, LDP_PROFILES, MPLS_PROFILES, PROFILES, VPN_PROFILES,
+                                 node_spec, read_profiles)
 from validate_topology import ROOT, read_design, require
 
 
-LDP_PROFILES = ("ldp", "ldp-vpn")
 SR_PROFILE = "sr-mpls"
-MPLS_PROFILES = (*LDP_PROFILES, SR_PROFILE)
-VPN_PROFILES = ("ldp-vpn", SR_PROFILE)
-PROFILES = ("base", "isis", *MPLS_PROFILES)
-PLATFORM_LABELS = 65536
-PROCESS = "CORE"
-LOOPBACK_METRIC = 0
+PLATFORM_LABELS = BASELINE_PROTOCOLS["mpls_platform_labels"]
+PROCESS = BASELINE_PROTOCOLS["isis_process"]
+LOOPBACK_METRIC = BASELINE_PROTOCOLS["isis_loopback_metric"]
 
 
 def provider_devices(devices):
@@ -39,38 +37,11 @@ def backbone_ports(links):
     return {name: sorted(interfaces) for name, interfaces in ports.items()}
 
 
-def apply_profile(topology, devices, profile):
-    if profile == "base":
-        return
-    for device in devices.values():
-        role = device["role"]
-        provider = role in {"provider_edge", "provider_core"}
-        vpn_ce = profile in VPN_PROFILES and role == "customer_edge"
-        if not provider and not vpn_ce:
-            continue
-        name = device["runtime_name"]
-        node = topology["topology"]["nodes"][name]
-        config_profile = daemon_profile = profile
-        if vpn_ce:
-            config_profile, daemon_profile = "l3vpn", "base"
-        elif profile == "ldp-vpn":
-            config_profile = "ldp" if role == "provider_core" else "l3vpn"
-            daemon_profile = config_profile
-        node["binds"] = [
-            f"configs/{daemon_profile}/daemons:/etc/frr/daemons:ro",
-            f"configs/{config_profile}/{name}.conf:/etc/frr/frr.conf:ro",
-        ]
-        if profile == SR_PROFILE and provider:
-            daemons = "daemons-pe" if role == "provider_edge" else "daemons-core"
-            node["binds"][0] = f"configs/sr-mpls/{daemons}:/etc/frr/daemons:ro"
-        if profile in MPLS_PROFILES:
-            node["binds"].append("configs/ldp/start.sh:/etc/frr/ldp-start.sh:ro")
-            node["cmd"] = "sh /etc/frr/ldp-start.sh"
-        if profile == SR_PROFILE and provider:
-            node["binds"].extend([
-                "configs/sr-mpls/label-manager.conf:/etc/frr/sr-label-manager.conf:ro",
-                "configs/sr-mpls/wait-label-manager.sh:/etc/frr/sr-wait-label-manager.sh:ro",
-            ])
+def apply_profile(topology, devices, profile, *, profile_model=None):
+    profiles, variants = read_profiles() if profile_model is None else profile_model
+    require(profile in profiles, f"Unknown profile {profile}")
+    topology["topology"]["nodes"] = {device["runtime_name"]: node_spec(profile, device, profiles, variants)
+                                    for device in devices.values()}
 
 
 def read_config(path):
@@ -93,10 +64,10 @@ def read_config(path):
     return sections
 
 
-def validate_isis(devices, links, settings):
+def validate_isis(devices, links, settings, *, config_root=ROOT, check_diagrams=True, report=True):
     providers = provider_devices(devices)
     backbone = backbone_links(links)
-    config_dir = ROOT / "configs/isis"
+    config_dir = config_root / "configs/isis"
     nets = {device["isis_net"].lower() for device in providers.values()}
     loopbacks = {IPv4Network(device["loopback_ipv4"]) for device in providers.values()}
     require(len(providers) == len(nets) == len(loopbacks) == 6
@@ -105,12 +76,13 @@ def validate_isis(devices, links, settings):
             "Expected six unique provider loopbacks and NETs in area 49.0001")
     metrics = {name: [link["isis_metric"] for link in backbone if link["backbone_path"] == name]
                for name in ("primary", "alternate")}
-    require(len(backbone) == 6 and metrics == {"primary": [10] * 3, "alternate": [20] * 3}
+    require(len(backbone) == 6 and sum(metrics["primary"]) < sum(metrics["alternate"])
+            and all(type(value) is int and 1 <= value <= 16777215 for values in metrics.values() for value in values)
             and settings["mtu"]["backbone"] == 1600,
-            "Expected six backbone links with path costs 30 and 60 and MTU 1600")
+            "Expected six symmetric backbone metrics with a lower primary cost and MTU 1600")
 
     paths = {name: config_dir / f"{device['runtime_name']}.conf" for name, device in providers.items()}
-    base_daemons = [line for line in (ROOT / "configs/base/daemons").read_text().splitlines()
+    base_daemons = [line for line in (config_root / "configs/base/daemons").read_text().splitlines()
                     if line and not line.startswith("#")]
     isis_daemons = [line for line in (config_dir / "daemons").read_text().splitlines()
                     if line and not line.startswith("#")]
@@ -143,22 +115,24 @@ def validate_isis(devices, links, settings):
                 f"{path.name}: FRR configuration differs from the provider IS-IS design")
     require(endpoint_count == 12, "Expected twelve provider IS-IS endpoints")
 
-    diagram = (ROOT / "diagrams/isis-underlay.mmd").read_text()
-    diagram_nodes = re.findall(r'^        (\w+)\["(\w+)<br/>([^"]+)"\]$', diagram, re.M)
-    require(len(diagram_nodes) == 6 and set(diagram_nodes) == {
-        (name, name, device["loopback_ipv4"]) for name, device in providers.items()
-    }, "IS-IS diagram loopbacks differ from the inventory")
-    diagram_edges = re.findall(r'^    (\w+) ---\|"([^"]+)"\| (\w+)$', diagram, re.M)
-    expected_edges = set()
-    for link in backbone:
-        a, b = link["endpoints"]
-        label = f"{a['interface']} / {b['interface']} · {link['isis_metric']}"
-        expected_edges.add((a["device"], label, b["device"]))
-    require(len(diagram_edges) == 6 and set(diagram_edges) == expected_edges,
-            "IS-IS diagram interfaces or metrics differ from the inventory")
+    if check_diagrams:
+        diagram = (ROOT / "diagrams/isis-underlay.mmd").read_text()
+        diagram_nodes = re.findall(r'^        (\w+)\["(\w+)<br/>([^"]+)"\]$', diagram, re.M)
+        require(len(diagram_nodes) == 6 and set(diagram_nodes) == {
+            (name, name, device["loopback_ipv4"]) for name, device in providers.items()
+        }, "IS-IS diagram loopbacks differ from the inventory")
+        diagram_edges = re.findall(r'^    (\w+) ---\|"([^"]+)"\| (\w+)$', diagram, re.M)
+        expected_edges = set()
+        for link in backbone:
+            a, b = link["endpoints"]
+            label = f"{a['interface']} / {b['interface']} · {link['isis_metric']}"
+            expected_edges.add((a["device"], label, b["device"]))
+        require(len(diagram_edges) == 6 and set(diagram_edges) == expected_edges,
+                "IS-IS diagram interfaces or metrics differ from the inventory")
 
-    print("PASS IS-IS static validation: six configurations, NETs, loopbacks and links, "
-          "twelve endpoints, symmetric metrics, daemon scope, isolation, and diagram")
+    if report:
+        print("PASS IS-IS static validation: six configurations, NETs, loopbacks and links, "
+              "twelve endpoints, symmetric metrics, daemon scope, isolation, and diagram")
     return paths
 
 
@@ -171,7 +145,7 @@ def check_frr_parser(image, paths):
              "exec vtysh -C -f /tmp/underlay.conf"],
             check=True, text=True, input=path.read_text(), timeout=60,
         )
-        print(f"PASS FRRouting 10.4.1 integrated configuration parser: {path.relative_to(ROOT)}", flush=True)
+        print(f"PASS FRRouting 10.4.1 integrated configuration parser: {path.relative_to(ROOT) if path.is_relative_to(ROOT) else path.name}", flush=True)
 
 
 if __name__ == "__main__":

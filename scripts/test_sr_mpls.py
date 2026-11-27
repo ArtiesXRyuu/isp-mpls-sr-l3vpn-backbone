@@ -9,13 +9,13 @@ import sys
 
 import yaml
 
-from lab import json_ip, local_docker, locked, node_exec, prepare_test
+from lab import inventory_root, json_ip, local_docker, locked, node_exec, prepare_test
 from mpls_forwarding import IMPLICIT_NULL, linux_hops
 from test_isis import selected_route, show, write_evidence
 from test_l3vpn import run_vpn_tests
 from validate_isis import PROCESS, SR_PROFILE, provider_devices
 from validate_sr_mpls import bounds, validate_plan
-from validate_topology import ROOT, load, require
+from validate_topology import load, require
 
 
 def verify_label_reservations(ledger, plan, service_labels=None):
@@ -200,7 +200,7 @@ def verify_sr_forwarding(routers, providers, wire, evidence, path, services, pla
 
 
 def test_sr_mpls(nodes, devices, links, runtime):
-    plan = load(ROOT / "inventory/segment-routing.yml")
+    plan = load(inventory_root(runtime) / "inventory/segment-routing.yml")
     nominal = validate_plan(plan, provider_devices(devices))
 
     def verify_steady(routers, providers, wire, evidence):

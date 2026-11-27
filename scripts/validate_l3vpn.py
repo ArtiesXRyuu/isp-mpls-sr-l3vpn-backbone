@@ -43,8 +43,8 @@ class Site:
         return self.lan, self.probe
 
 
-def read_services(devices, links, settings):
-    design = load(ROOT / "inventory/vpn-services.yml")
+def read_services(devices, links, settings, *, document=None):
+    design = load(ROOT / "inventory/vpn-services.yml") if document is None else document
     require(set(design) == {"tenants"}, "Unexpected VPN inventory sections")
     tenants = design["tenants"]
     validate_identities(tenants, settings)
@@ -77,11 +77,18 @@ def read_services(devices, links, settings):
 
 
 def validate_identities(tenants, settings):
-    expected = {
-        "tenant-a": {"route_target": "65000:100", "route_distinguishers": {"PE1": "65000:101", "PE2": "65000:201"}},
-        "tenant-b": {"route_target": "65000:200", "route_distinguishers": {"PE1": "65000:102", "PE2": "65000:202"}},
-    }
-    require(tenants == expected, "VPN RDs or RTs differ from the two-tenant service design")
+    require(set(tenants) == {"tenant-a", "tenant-b"}, "Expected the two tenant policies")
+    rds, rts = [], []
+    for tenant, policy in tenants.items():
+        require(isinstance(policy, dict) and set(policy) == {"route_target", "route_distinguishers"}
+                and isinstance(policy["route_distinguishers"], dict)
+                and set(policy["route_distinguishers"]) == set(PES), f"{tenant}: invalid VPN policy fields")
+        rts.append(policy["route_target"])
+        rds.extend(policy["route_distinguishers"].values())
+    require(all(isinstance(value, str) and re.fullmatch(r"65000:[1-9][0-9]{0,9}", value)
+                and int(value.split(":")[1]) <= 4294967295 for value in rds + rts),
+            "VPN RDs and RTs must be canonical provider AS:number values")
+    require(len(set(rds)) == 4 and len(set(rts)) == 2, "Duplicate VPN RD or tenant RT")
     require(settings["tenant_vrfs"] == {"tenant-a": 1001, "tenant-b": 1002} and
             (settings["management"]["vrf"], settings["management"]["table"], settings["management"]["interface"])
             == ("management", 1000, "eth0"), "Unexpected tenant or management table mappings")
@@ -151,7 +158,7 @@ def negative_controls(pe, content, settings, tenants):
         "duplicate RD": lambda: validate_identities(wrong_rd, settings),
         "wrong RT": lambda: validate_identities(wrong_rt, settings),
         "incorrect configured RD": lambda: validate_pe_config(
-            pe, [line.replace(f"rd vpn export {rd_a}", "rd vpn export 65000:999") for line in content], content),
+            pe, [line.replace(f"rd vpn export {rd_a}", f"rd vpn export {wrong_rd['tenant-a']['route_distinguishers'][pe]}") for line in content], content),
         "wrong import RT": lambda: validate_pe_config(
             pe, [line.replace(f"rt vpn import {rt_a}", f"rt vpn import {rt_b}") for line in content], content),
         "unauthorized prefix export": lambda: validate_pe_config(
@@ -165,18 +172,18 @@ def negative_controls(pe, content, settings, tenants):
         raise ValueError(f"VPN negative control accepted {condition}")
 
 
-def validate_l3vpn(devices, links, settings, topology):
-    tenants, sites = read_services(devices, links, settings)
-    config = ROOT / "configs/l3vpn"
+def validate_l3vpn(devices, links, settings, topology, *, config_root=ROOT, document=None, check_diagrams=True, report=True, profile_model=None):
+    tenants, sites = read_services(devices, links, settings, document=document)
+    config = config_root / "configs/l3vpn"
     paths = {}
     expected_daemons = [line if line != "bgpd=no" else "bgpd=yes"
-                        for line in daemon_lines(ROOT / "configs/ldp/daemons")]
+                        for line in daemon_lines(config_root / "configs/ldp/daemons")]
     require(daemon_lines(config / "daemons") == [*expected_daemons, 'bgpd_options="-A 127.0.0.1"'],
             "The PE-only VPN daemon profile must add bgpd to LDP")
     for pe in PES:
         filename = f"{devices[pe]['runtime_name']}.conf"
         paths[pe] = config / filename
-        underlay = (ROOT / "configs/ldp" / filename).read_text().splitlines()
+        underlay = (config_root / "configs/ldp" / filename).read_text().splitlines()
         expected = [*underlay, *pe_services(pe, devices, tenants, sites)]
         validate_pe_config(pe, paths[pe].read_text().splitlines(), expected)
         negative_controls(pe, expected, settings, tenants)
@@ -188,9 +195,9 @@ def validate_l3vpn(devices, links, settings, topology):
     require(set(config.glob("*.conf")) == set(paths.values()), "Unexpected VPN service device configurations")
 
     rendered = deepcopy(topology)
-    apply_profile(rendered, devices, VPN_PROFILE)
+    apply_profile(rendered, devices, VPN_PROFILE, profile_model=profile_model)
     ldp_topology = deepcopy(topology)
-    apply_profile(ldp_topology, devices, "ldp")
+    apply_profile(ldp_topology, devices, "ldp", profile_model=profile_model)
     for name, device in devices.items():
         runtime = device["runtime_name"]
         actual = rendered["topology"]["nodes"][runtime]
@@ -205,22 +212,24 @@ def validate_l3vpn(devices, links, settings, topology):
             require(actual == ldp_topology["topology"]["nodes"][runtime],
                     f"{name}: VPN profile changed the LDP core or host configuration")
 
-    topology_diagram = (ROOT / "diagrams/l3vpn-topology.mmd").read_text()
-    diagram_edges = re.findall(r"^    (\w+) --- (\w+)$", topology_diagram, re.M)
-    expected_edges = {tuple(end["device"].replace("-", "_") for end in link["endpoints"]) for link in links}
-    require(len(diagram_edges) == 14 and set(diagram_edges) == expected_edges,
-            "VPN topology diagram differs from the link inventory")
-    stack_diagram = (ROOT / "diagrams/l3vpn-label-stack.mmd").read_text()
-    stack_edges = re.findall(r'^    (\w+) -->\|"([^"]+)"\| (\w+)$', stack_diagram, re.M)
-    require(stack_edges == [
-        ("CE1", "IPv4", "PE1"),
-        ("PE1", "Outer LDP / Inner VPN", "P1"),
-        ("P1", "Swapped LDP / Same VPN", "P2"),
-        ("P2", "VPN label only", "PE2"),
-        ("PE2", "IPv4 on tenant access port", "CE2"),
-    ], "VPN label-stack diagram differs from push, swap, and PHP forwarding")
-    print("PASS VPN static validation: two PEs, one VPNv4 session, four RDs, two RTs, eight service NLRIs, "
-          "exact policies, scoped statics, and negative RD/RT/export controls", flush=True)
+    if check_diagrams:
+        topology_diagram = (ROOT / "diagrams/l3vpn-topology.mmd").read_text()
+        diagram_edges = re.findall(r"^    (\w+) --- (\w+)$", topology_diagram, re.M)
+        expected_edges = {tuple(end["device"].replace("-", "_") for end in link["endpoints"]) for link in links}
+        require(len(diagram_edges) == 14 and set(diagram_edges) == expected_edges,
+                "VPN topology diagram differs from the link inventory")
+        stack_diagram = (ROOT / "diagrams/l3vpn-label-stack.mmd").read_text()
+        stack_edges = re.findall(r'^    (\w+) -->\|"([^"]+)"\| (\w+)$', stack_diagram, re.M)
+        require(stack_edges == [
+            ("CE1", "IPv4", "PE1"),
+            ("PE1", "Outer LDP / Inner VPN", "P1"),
+            ("P1", "Swapped LDP / Same VPN", "P2"),
+            ("P2", "VPN label only", "PE2"),
+            ("PE2", "IPv4 on tenant access port", "CE2"),
+        ], "VPN label-stack diagram differs from push, swap, and PHP forwarding")
+    if report:
+        print("PASS VPN static validation: two PEs, one VPNv4 session, four RDs, two RTs, eight service NLRIs, "
+              "exact policies, scoped statics, and negative RD/RT/export controls", flush=True)
     return paths
 
 

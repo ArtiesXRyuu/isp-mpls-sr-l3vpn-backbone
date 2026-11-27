@@ -9,6 +9,6 @@
 | 05 | VPNv4 and customer access | Connect both sites for each tenant using MP-BGP, VRFs, and scoped static routes. Prove isolation with overlapping prefixes. | Implemented, static and integrated parser passed, [runtime blocked in cloud](docs/l3vpn-validation.md) |
 | 06 | SR-MPLS transport | Validate Prefix-SID forwarding and VPNv4 next-hop resolution using only SR transport labels. | Implemented, static and integrated parser passed, [runtime blocked in cloud](docs/sr-mpls-validation.md) |
 | 07 | Resilience and failure testing | Measure link and intermediate-router failover and verify restoration without losing isolation. | Implemented, [runtime blocked in cloud](docs/resilience-validation.md) |
-| 08 | Inventory-driven generation | Render deterministic topology and configuration from validated YAML with explicit profile selection. | Planned |
+| 08 | Inventory-driven generation | Render deterministic topology and configuration from validated YAML with explicit profile selection. | Implemented, [runtime blocked in cloud](docs/automation-validation.md) |
 | 09 | Automated validation | Run inventory, protocol, forwarding, isolation, and failure checks with reproducible results. | Planned |
 | 10 | Reproducibility and project release | Rebuild from a clean target using pinned artifacts and publish instructions and measured results. | Planned |

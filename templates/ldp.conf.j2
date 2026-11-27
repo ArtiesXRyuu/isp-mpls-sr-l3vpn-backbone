@@ -1,0 +1,16 @@
+{% for prefix in provider_prefixes %}
+access-list {{ fec_filter }} permit {{ prefix }} exact-match
+{% endfor %}
+!
+mpls ldp
+ router-id {{ router_id }}
+ address-family ipv4
+  discovery transport-address {{ router_id }}
+  label local allocate for {{ fec_filter }}
+  label remote accept for {{ fec_filter }}
+{% for interface, metric in endpoints %}
+  interface {{ interface }}
+  !
+{% endfor %}
+ exit-address-family
+!

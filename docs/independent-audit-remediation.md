@@ -11,7 +11,7 @@ Containerlab 0.72.0 are unchanged.
 
 | ID | Before | After | Implementation and independent regression |
 | --- | --- | --- | --- |
-| AUD-01 | OPEN | FIXED — OFFLINE VERIFIED | A one-shot health check could fail during convergence. The runner polls pending adjacency, session, route, and LFIB observations using a monotonic deadline. Failed ownership, mounts, snapshot, and structural checks stop immediately. Fake-clock and lifecycle tests cover delayed IS-IS/BGP/VRF import, timeout, interruption, final evidence, and cleanup. |
+| AUD-01 | OPEN | FIXED — OFFLINE VERIFIED | A one-shot health check could fail during convergence. The runner polls pending adjacency, session, route, LFIB, and valid partial SR label-reservation observations using a monotonic deadline. Failed ownership, mounts, snapshot, and structural checks stop immediately. Fake-clock and lifecycle tests cover delayed IS-IS/BGP/VRF import, timeout, interruption, final evidence, and cleanup. |
 | AUD-02 | OPEN | BLOCKED | The existing FRR image contains vulnerable Alpine packages. Digest-specific scans and four candidate comparisons are recorded below. The pin remains in place pending a suitable separately approved image. |
 | AUD-03 | OPEN | FIXED — OFFLINE VERIFIED | The first successful sample was selected by send order. The 250 ms versus 210 ms fixture now yields 210 ms, keeping stable recovery at 250 ms. Duplicate, late, absent, interrupted, and repeated-loss cases are covered by the old and new fixtures. |
 | AUD-04 | OPEN | FIXED — OFFLINE VERIFIED | The standalone parser omitted the local-daemon guard. The shared guard inspects local context metadata first and applies Docker's context precedence. Mocked tests reject TCP, SSH, and an invalid context before any Docker server command, including when host and context conflict. |
@@ -117,7 +117,7 @@ trivy image --image-src docker --skip-db-update --scanners vuln --format json "$
 
 | Finding | Source commit |
 | --- | --- |
-| AUD-01 | `67be706` |
+| AUD-01 | `67be706`, `55d821a` |
 | AUD-03 | `294ba03` |
 | AUD-04 | `7947ffb` |
 | AUD-05 | `33b0379` |
@@ -134,9 +134,9 @@ the remediation pull request so they can record the exact revision
 without editing the checked commit.
 
 - Python 3.10.22 and 3.12.14 ran the static, generation, drift, Mermaid
-  and Pytest suites through `make test-ci`. Both passed **160 collected
-  cases**, retaining all 124 baseline case IDs and adding 36. Measured
-  coverage on both was **64.08% by line** and **49.93% by branch**
+  and Pytest suites through `make test-ci`. Both passed **161 collected
+  cases**, retaining all 124 baseline case IDs and adding 37. Measured
+  coverage on both was **64.15% by line** and **49.93% by branch**
   (baseline 62.62% and 48.47%). Pytest also reported 23 successful
   unittest subtests. Coverage scope still includes the production
   paths exercised only on a qualified host.

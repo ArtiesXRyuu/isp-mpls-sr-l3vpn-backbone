@@ -211,3 +211,12 @@ def test_docker_preflight_reads_output_and_checks_dedicated_data_disk(monkeypatc
     with pytest.raises(ValueError, match="rootless Docker"):
         lab.check_docker_host()
     assert check_disk.call_count == 1
+
+
+def test_wheel_lock_pins_coverage_extra_for_python310_resolver():
+    lock = (host_setup.ROOT / "requirements-dev.txt").read_text(encoding="utf-8")
+    assert "coverage[toml]==7.10.7" in lock
+    pins310 = host_setup.wheel_pins(lock, (3, 10))
+    pins312 = host_setup.wheel_pins(lock, (3, 12))
+    assert pins310["coverage"] == pins312["coverage"] == "7.10.7"
+    assert "tomli" in pins310 and "tomli" not in pins312

@@ -38,6 +38,7 @@ remain open.
 | Medium | `lab.locked`, `lab.run`, `lab.clab` | A symlink lock and unbounded lifecycle subprocesses could defeat safety or delay cleanup. | Open with no-follow and ordinary-file checks, use bounded Docker and Containerlab operations, and test that the lock cannot follow a foreign path. |
 | Medium | `preflight.sh`, `host_setup.administrator` | Module-creating netlink requests could start with an insufficiently qualified kernel. | Verify loaded or built-in veth, VRF, and MPLS features before running disposable behavior tests. Authorization tests cover the separate explicit module command. |
 | Medium | `host_setup.install_user`, `validate_ci_assets.fetch_clab` | Reproducibility depended on preinstalled tools. | Verify upstream hashes, validate locked environment versions, and make bootstrap a fresh-checkout CI step. Offline tests cover absent or wrong tool versions, repeated use, and checksum rejection. |
+| Medium | `requirements-dev.txt`, `host_setup.wheel_pins` | The first fresh Ubuntu Python 3.10 job used bundled pip 23.0.1. It treated pytest-cov’s implicit coverage TOML extra as a separate unpinned requirement. | Pin the extra explicitly at the same version and hashes. Added a lock regression and verified a new Python 3.10 venv with pip 23.0.1. |
 | Informational | `configs/sr-mpls/`, `resilience_evidence.py` | BFD/TI-LFA and actual core-container crash testing were optional or deferred. | Preserved their original scope and documented the runtime evidence still required. |
 
 ## Dependency review

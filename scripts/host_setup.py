@@ -197,13 +197,16 @@ def clab_verification():
         raise ValueError("Installed Containerlab version mismatch")
 
 
+def wheel_pins(lock, series):
+    specs = re.findall(r"^([A-Za-z0-9_.-]+)(?:\[[A-Za-z0-9_,.-]+\])?==([^; \\]+)([^\n]*)", lock, re.M)
+    return {name: pin for name, pin, marker in specs if ";" not in marker or series < (3, 11)}
+
+
 def verify_wheels(python):
     from importlib.metadata import version as _version
 
     lock = (ROOT / "requirements-dev.txt").read_text(encoding="utf-8")
-    specs = re.findall(r"^([A-Za-z0-9_.-]+)==([^; \\]+)([^\n]*)", lock, re.M)
-    selected = [name for name, _, marker in specs if ";" not in marker or sys.version_info[:2] < (3, 11)]
-    expected = {name: pin for name, pin, _ in specs if name in selected}
+    expected = wheel_pins(lock, sys.version_info[:2])
     if Path(sys.executable) == python:
         observed = {name: _version(name) for name in expected}
     else:

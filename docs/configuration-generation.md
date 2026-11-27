@@ -27,8 +27,13 @@ deployment manifest.
 Generation validates a staged candidate with the existing protocol
 validators. It checks read-only bind sources and rejects duplicate
 output paths, symlinks, and traversal. The generator stages the complete
-tree before publishing it under the existing lab lock. If publication
-fails, it restores the previous tree. The generated root has an ownership
+tree before publishing it under the existing lab lock. Existing trees
+are replaced using Linux directory exchange. Interruption before the
+exchange leaves the old tree available. Interruption after it leaves the
+new tree available. Unsupported exchanges fail with the old tree
+intact. Interrupted staging can be left under an ignored checkout-local
+`.build-*` directory for inspection. A subsequent generation uses fresh
+staging. The generated root has an ownership
 marker. A directory without this marker is rejected rather than replaced.
 
 ## Reference updates

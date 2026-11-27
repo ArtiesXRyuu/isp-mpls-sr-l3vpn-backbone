@@ -264,7 +264,7 @@ class GenerationTests(IsolatedInputs):
         publish_generated(g, ["sr-mpls"])
         path = self.root / "generated/sr-mpls"
         before = tree_files(path)
-        with patch("automation.generate_configs.os.replace", side_effect=OSError("simulated publication failure")):
+        with patch("automation.generate_configs.exchange_trees", side_effect=OSError("simulated publication failure")):
             with self.assertRaisesRegex(OSError, "simulated"):
                 publish_tree(path.parent, path.name, {"other": b"new"}, replace=True)
         self.assertEqual(tree_files(path), before)

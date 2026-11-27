@@ -35,3 +35,4 @@ id_ed25519
 *.tmp
 *~
 .DS_Store
+/.build-*/

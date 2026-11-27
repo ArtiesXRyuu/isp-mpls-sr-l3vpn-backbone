@@ -107,22 +107,29 @@ def check_node(name, profile, model, interfaces, node, state, directory, network
             size = len(data[key]) if key in data else None
             check(key, "one or more entries", size, bool(size), pending=size == 0)
     if "sr" in protocols:
-        for key, action in (("sr_database", lambda: parse_sr_database(data["sr_database"], providers, wire, model.sr)),
-                            ("sr_reservations", lambda: verify_label_reservations(data["sr_reservations"], model.sr))):
-            error = None
-            try:
-                action()
-            except (ValueError, KeyError, TypeError) as exc:
-                error = str(exc)
-            # An incomplete LSDB can lag interface readiness. Reservation errors
-            # and other failures remain structural once all expected LSPs exist.
+        try:
+            pending_labels = not verify_label_reservations(data["sr_reservations"], model.sr, allow_incomplete=True)
+        except (ValueError, KeyError, TypeError) as exc:
+            check("sr_reservations", "matches the SR plan", str(exc))
+        else:
+            check("sr_reservations", "matches the SR plan",
+                  "waiting for fixed IS-IS label blocks" if pending_labels else "matches the SR plan",
+                  pending=pending_labels)
+
+        try:
+            parse_sr_database(data["sr_database"], providers, wire, model.sr)
+        except (ValueError, KeyError, TypeError) as exc:
+            # A smaller LSDB with the expected process and level can lag
+            # interface readiness. Wrong process or level fails immediately.
             areas = data.get("sr_database", {}).get("areas", [])
-            incomplete = key == "sr_database" and "sr_database" in data and len(areas) <= 1 and (
+            incomplete = "sr_database" in data and len(areas) <= 1 and (
                 not areas or (areas[0]["area"]["name"] == model.runtime["protocols"]["isis_process"]
                               and len(areas[0]["levels"]) <= 1
                               and all(level["id"] == 2 and len(level["lsps"]) < len(providers)
                                       for level in areas[0]["levels"])))
-            check(key, "matches the SR plan", error or "matches the SR plan", pending=incomplete)
+            check("sr_database", "matches the SR plan", str(exc), pending=incomplete)
+        else:
+            check("sr_database", "matches the SR plan", "matches the SR plan")
     for key, error in observed["errors"].items():
         check(f"read_{key}", "available", error)
     return {"expected": expected, "observed": observed, "checks": checks}

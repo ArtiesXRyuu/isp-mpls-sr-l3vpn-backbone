@@ -18,7 +18,7 @@ from validate_sr_mpls import bounds, validate_plan
 from validate_topology import load, require
 
 
-def verify_label_reservations(ledger, plan, service_labels=None):
+def verify_label_reservations(ledger, plan, service_labels=None, *, allow_incomplete=False):
     lower, upper = bounds(plan, "dynamic")
     block = ledger["dynamicBlock"]
     require((block["lowerBound"], block["upperBound"]) == (lower, upper),
@@ -28,7 +28,9 @@ def verify_label_reservations(ledger, plan, service_labels=None):
             "Overlapping Zebra label reservations")
     reserved = [(chunk["start"], chunk["end"]) for chunk in chunks
                 if chunk["protocol"] == "isis" and not chunk["dynamic"]]
-    require(sorted(reserved) == sorted((bounds(plan, "srgb"), bounds(plan, "srlb"))),
+    expected = {bounds(plan, "srgb"), bounds(plan, "srlb")}
+    complete = set(reserved) == expected
+    require(complete or allow_incomplete and set(reserved) <= expected,
             "Zebra must reserve both fixed blocks for IS-IS")
     dynamic = [chunk for chunk in chunks if chunk["dynamic"]]
     require(len(reserved) + len(dynamic) == len(chunks) and
@@ -38,6 +40,7 @@ def verify_label_reservations(ledger, plan, service_labels=None):
         require(bool(dynamic) == bool(service_labels) and
                 all(any(chunk["start"] <= label <= chunk["end"] for chunk in dynamic)
                     for label in service_labels), "VPN service label outside its BGP allocation")
+    return complete
 
 
 def parse_sr_database(database, providers, wire, plan):

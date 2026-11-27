@@ -280,3 +280,26 @@ def test_profile_health_marks_missing_protocol_subsets_pending(monkeypatch, tmp_
     data["vpn_imports_tenant-a"]["routes"]["198.51.100.0/24"] = []
     assert not checks()["vpn_routes_tenant-a"]["pending"]
     assert not results["up_interfaces"]["pending"]
+
+
+def test_sr_readiness_waits_for_valid_partial_label_reservations(monkeypatch, tmp_path):
+    from automation import healthcheck
+    model = runner.read_inventory()
+    interfaces, _ = lab.plan_interfaces(model.links, model.settings)
+    ledger = {"dynamicBlock": {"lowerBound": 24000, "upperBound": 65535}, "chunks": [
+        {"protocol": "isis", "dynamic": False, "start": 15000, "end": 15999},
+    ]}
+    data = {"sr_reservations": ledger, "sr_database": {"areas": []}}
+    observed = {"running": True, "image": model.runtime["frrouting"]["image"], "networks": ["mgmt"],
+                "state": data, "errors": {}}
+    monkeypatch.setattr(healthcheck, "collect_node", lambda *_: observed)
+
+    def labels():
+        return healthcheck.check_node("PE1", "sr-mpls", model, interfaces["PE1"], {}, {}, tmp_path,
+                                      "mgmt")["checks"]["sr_reservations"]
+
+    assert labels()["pending"]
+    ledger["chunks"].append({"protocol": "isis", "dynamic": False, "start": 16000, "end": 23999})
+    assert labels()["status"] == "PASS"
+    ledger["chunks"][1]["end"] = 23998
+    assert labels()["status"] == "FAIL" and not labels()["pending"]

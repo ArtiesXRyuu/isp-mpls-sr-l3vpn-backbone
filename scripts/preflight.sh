@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Qualify the local host without installing modules or changing its network.
 set -uo pipefail
-cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." || exit
 
 result=0
 pass() { printf 'PASS %s\n' "$*"; }

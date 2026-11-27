@@ -4,6 +4,8 @@ PROFILE ?=
 PYTHON ?= python3
 export LAB_PYTHON = $(PYTHON)
 REPORT_FORMAT ?= text
+RESILIENCE ?= none
+CONTINUE_ON_FAILURE ?= 0
 profile_option = $(if $(PROFILE),--profile "$(PROFILE)")
 scenario_option = $(if $(SCENARIO),--scenario $(foreach scenario,$(SCENARIO),"$(scenario)"))
 resilience_options = $(scenario_option) \
@@ -15,22 +17,25 @@ resilience_options = $(scenario_option) \
 	$(if $(POLL_INTERVAL),--poll-interval "$(POLL_INTERVAL)") \
 	$(if $(STABLE_PROBES),--stable-probes "$(STABLE_PROBES)")
 
-.PHONY: help validate validate-frr preflight deploy status test-base test-isis test-ldp test-l3vpn test-sr-mpls test-resilience test-resilience-offline compare-resilience recover-fault destroy validate-inventory generate generate-all check-generated sync-generated collect-state healthcheck test-automation-offline
+.PHONY: help validate validate-frr preflight deploy status test-base test-isis test-ldp test-l3vpn test-sr-mpls test-resilience test-resilience-offline compare-resilience recover-fault destroy validate-inventory generate generate-all check-generated sync-generated collect-state healthcheck test-automation-offline validate-static lint test-unit test-offline test-regression test-coverage test-ci test-parser validate-workflows test-runtime test-runtime-all acceptance-report
 
 help:
 	@printf '%s\n' 'Targets: validate validate-frr preflight deploy status test-base test-isis test-ldp test-l3vpn test-sr-mpls test-resilience test-resilience-offline compare-resilience recover-fault destroy' \
+		'Test targets: lint test-unit test-offline test-regression test-coverage test-ci test-parser test-runtime test-runtime-all acceptance-report' \
 		'Automation targets: validate-inventory generate generate-all check-generated sync-generated collect-state healthcheck test-automation-offline' \
 		'Deploy with PROFILE=base (default), PROFILE=isis, PROFILE=ldp, PROFILE=ldp-vpn, or PROFILE=sr-mpls.'
 
-validate:
-	"$(PYTHON)" scripts/validate_topology.py
-	"$(PYTHON)" scripts/validate_sr_mpls.py
+validate: validate-static
 	"$(PYTHON)" scripts/test_sr_mpls_offline.py
 	"$(PYTHON)" scripts/test_resilience_offline.py
+	"$(PYTHON)" scripts/test_automation_offline.py
+
+validate-static:
+	"$(PYTHON)" scripts/validate_topology.py
+	"$(PYTHON)" scripts/validate_sr_mpls.py
 	"$(PYTHON)" scripts/network_automation.py validate-inventory
 	"$(PYTHON)" scripts/network_automation.py check-references
-	"$(PYTHON)" scripts/test_automation_offline.py
-	"$(PYTHON)" -m py_compile scripts/*.py scripts/automation/*.py
+	"$(PYTHON)" -m py_compile scripts/*.py scripts/automation/*.py tests/unit/*.py conftest.py
 	bash -n scripts/preflight.sh
 	sh -n configs/base/daemons
 	sh -n configs/isis/daemons
@@ -109,3 +114,36 @@ healthcheck:
 
 test-automation-offline:
 	"$(PYTHON)" scripts/test_automation_offline.py
+
+lint:
+	"$(PYTHON)" scripts/run_tests.py lint
+
+test-unit:
+	"$(PYTHON)" scripts/run_tests.py unit
+
+test-offline:
+	"$(PYTHON)" scripts/run_tests.py offline
+
+test-regression:
+	"$(PYTHON)" scripts/run_tests.py regression
+
+test-coverage:
+	"$(PYTHON)" scripts/run_tests.py coverage
+
+test-ci:
+	"$(PYTHON)" scripts/run_tests.py ci
+
+test-parser:
+	"$(PYTHON)" scripts/run_tests.py parser
+
+validate-workflows:
+	"$(PYTHON)" scripts/validate_ci_assets.py workflows
+
+test-runtime:
+	"$(PYTHON)" scripts/run_acceptance.py --authorized --profile "$(PROFILE)"
+
+test-runtime-all:
+	"$(PYTHON)" scripts/run_acceptance.py --authorized --all --resilience "$(RESILIENCE)" $(if $(filter 1,$(CONTINUE_ON_FAILURE)),--continue-on-failure)
+
+acceptance-report:
+	@"$(PYTHON)" scripts/run_acceptance.py --report

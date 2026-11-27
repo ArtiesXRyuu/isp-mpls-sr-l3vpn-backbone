@@ -28,3 +28,8 @@
   `make check-generated` and refresh reference files only through
   `make sync-generated`. Keep deployed snapshots and local generated
   builds out of commits.
+
+- Use the explicit offline Pytest paths for ordinary regression work.
+  Run parser and runtime acceptance through their separate opt-in
+  targets. Require authorization for live operations and preserve
+  evidence status and deployment ownership during cleanup.

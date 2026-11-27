@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
-from pathlib import Path, PurePosixPath
+from pathlib import PurePosixPath
 import platform
 import re
 import subprocess

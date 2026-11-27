@@ -8,7 +8,6 @@ import fcntl
 from ipaddress import IPv4Address, IPv4Interface, IPv4Network
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
 import sys
@@ -212,7 +211,7 @@ def prepare_snapshot(state, files, topology, subnet):
     return snapshot
 
 
-def deploy(*, profile, generator=None):
+def deploy(*, profile, generator=None, token=None):
     from automation.generate_configs import Generator
     from automation.render_topology import parse_topology
     from automation.report import check_references
@@ -237,7 +236,8 @@ def deploy(*, profile, generator=None):
         run("docker", "pull", image)
         check_frr_parser(image, {name: candidate / name for name in files if name.endswith(".conf")})
 
-    token = uuid4().hex
+    token = uuid4().hex if token is None else token
+    require(re.fullmatch(r"[0-9a-f]{32}", token), "Invalid requested deployment token")
     state = {"schema": 2, "token": token, "daemon": output("docker", "info", "--format", "{{.ID}}"),
              "nodes": names, "profile": profile}
     snapshot = prepare_snapshot(state, files, topology, subnet)

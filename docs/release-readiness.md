@@ -2,7 +2,11 @@
 
 The candidate source identifies itself as `v1.0.0-rc.1`. The release
 gate runs code, offline and pinned parser checks independently and
-verifies the latest full runtime record for the checked-out revision.
+verifies the newest full runtime attempt for the checked-out revision.
+Campaign start time determines order for new reports. Smoke, no-resilience
+and single-profile reports are ignored by the release gate. A failed,
+stale or mismatched newest full attempt blocks qualification. An unreadable
+report also blocks qualification because its scope cannot be determined.
 An absent, expired, dirty, incomplete, or modified record leaves
 stable readiness open and the command returns nonzero.
 

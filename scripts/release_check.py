@@ -6,7 +6,7 @@ import sys
 
 from release_evidence import git, verify_receipt
 from run_tests import make
-from test_results import latest_acceptance
+from test_results import latest_full_acceptance
 from validate_topology import ROOT, require
 
 
@@ -31,7 +31,7 @@ def run():
     code = gate("code-readiness", code_readiness)
     offline = gate("offline-validation", lambda: subprocess.run(make("test-ci"), cwd=ROOT, check=True, timeout=600))
     parser = gate("pinned-parser", lambda: subprocess.run(make("test-parser"), cwd=ROOT, check=True, timeout=900))
-    live = gate("runtime-acceptance", lambda: verify_receipt(latest_acceptance()))
+    live = gate("runtime-acceptance", lambda: verify_receipt(latest_full_acceptance()))
     passed = code and offline and parser and live
     print(("PASS" if passed else "OPEN") + " stable-release-readiness")
     return 0 if passed else 2 if code and offline and parser else 1

@@ -56,7 +56,7 @@ def probe_metrics(events, start, end, observed, params):
     _, duplicates = probe_samples([e for e in events if e.get("ordinal") in ids], params.probe_timeout)
     first_loss = lost[0][1] if lost else None
     recovery = [s for s in scored if first_loss is None or s[1] > first_loss]
-    first = next((s[2] for s in recovery if s[2] is not None), None)
+    first = min((reply for _, _, reply in recovery if reply is not None), default=None)
     last_loss = lost[-1][1] if lost else None
     stable_candidates = [s for s in recovery if last_loss is None or s[1] > last_loss]
     stable_first, stable = stable_sequence(stable_candidates, params.stable_probes)

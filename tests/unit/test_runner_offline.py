@@ -36,6 +36,7 @@ def fake_lab(tmp_path, monkeypatch):
     monkeypatch.setattr(runner, "tagged_resources", lambda: ([], []))
     monkeypatch.setattr(lab, "prepare_test", lambda _: None)
     monkeypatch.setattr(runner, "inspect_deployment", lambda _: {"status": "PASS"})
+    monkeypatch.setattr(runner, "write_receipt", lambda _: None)  # Full receipt contract is tested separately.
 
     def execute(report, stage, **_):
         code = state.failures.get(stage.id, 0)

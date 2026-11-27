@@ -11,4 +11,4 @@
 | 07 | Resilience and failure testing | Measure link and intermediate-router failover and verify restoration without losing isolation. | Implemented, [runtime blocked in cloud](docs/resilience-validation.md) |
 | 08 | Inventory-driven generation | Render deterministic topology and configuration from validated YAML with explicit profile selection. | Implemented, [runtime blocked in cloud](docs/automation-validation.md) |
 | 09 | Automated validation | Run inventory, protocol, forwarding, isolation, and failure checks with reproducible results. | Implemented, [runtime blocked in cloud](docs/testing-validation.md) |
-| 10 | Reproducibility and project release | Rebuild from a clean target using pinned artifacts and publish instructions and measured results. | Planned |
+| 10 | Reproducibility and project release | Rebuild from a clean target using pinned artifacts and publish instructions and measured results. | Candidate code delivered, live acceptance open |

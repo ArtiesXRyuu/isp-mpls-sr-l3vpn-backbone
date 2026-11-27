@@ -108,6 +108,13 @@ with the PART 07 full campaign and verify final cleanup. The
 [centralized runner](runtime-acceptance.md) preserves the acceptance
 criteria above and records unmet or unexecuted checks explicitly.
 
+## PART 10 release qualification
+
+Run the full [Linux campaign](linux-quickstart.md) and verify the
+[evidence-bound release gate](release-readiness.md). Preserve
+per-profile configurations, packet correlation, all 72 resilience
+trials and final cleanup proof for the same clean revision.
+
 ## Future runtime checks
 
 Execute VPN steady-state and failure checks independently in clean

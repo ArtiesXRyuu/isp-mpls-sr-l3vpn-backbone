@@ -21,7 +21,7 @@ from mpls_capture import (CaptureUnavailable, capture, correlate_captures, echo_
                           namespace_command)
 from mpls_forwarding import (FIRST_DYNAMIC_LABEL, IMPLICIT_NULL, linux_hops, neighbors_on_wire,
                              transport_paths, verify_kernel_scope)
-from test_isis import (address, ping_loopbacks, primary_link_fault, show, verify_pe_paths,
+from test_isis import (address, make_fault_journal, ping_loopbacks, primary_link_fault, show, verify_pe_paths,
                        verify_steady_state, wait_for, write_evidence)
 from test_ldp import verify_label_tables, verify_sessions
 from validate_isis import PLATFORM_LABELS, backbone_links, provider_devices
@@ -242,7 +242,7 @@ def verify_vpn_trace(captures, wrong_port, source, target, count, *, df_size=Non
 
 
 def check_service_data(nodes, routers, devices, sites, service_labels, paths, evidence, *,
-                       capture_enabled, df_enabled, force_ingress):
+                       capture_enabled, df_enabled, force_ingress, journal=None):
     for (pe, vrf), site in sites.items():
         remote_pe = opposite_pe(pe)
         remote = sites[remote_pe, vrf]
@@ -279,8 +279,12 @@ def check_service_data(nodes, routers, devices, sites, service_labels, paths, ev
         check_ingress_isolation(routers[pe], site, address(wrong.probe), flow / "cross-tenant-ingress.txt")
         with ExitStack() as stack:
             if force_ingress:
-                ce = nodes[devices[site.ce]["runtime_name"]]
-                stack.enter_context(temporary_ce_route(ce, wrong.probe, site.pe_ip))
+                if journal is None:
+                    ce = nodes[devices[site.ce]["runtime_name"]]
+                    route = temporary_ce_route(ce, wrong.probe, site.pe_ip)
+                else:
+                    route = journal.isolation_route(site, wrong)
+                stack.enter_context(route)
             if capture_enabled:
                 sent = flow / "cross-tenant-sent.pcap"
                 received = flow / "cross-tenant-target.pcap"
@@ -312,6 +316,8 @@ def run_vpn_tests(nodes, devices, links, runtime, *, transport, inspect_transpor
     wire = neighbors_on_wire(backbone)
     evidence = Path(mkdtemp(prefix="l3vpn-tests-", dir=runtime))
     print(f"L3VPN evidence directory: {evidence}", flush=True)
+    canonical_nodes = {name: nodes[device["runtime_name"]] for name, device in devices.items()}
+    journal = make_fault_journal(canonical_nodes, links, sites)
 
     verify_kernel_scope(nodes, devices, backbone, evidence)
     wait_for("IS-IS steady state", lambda: verify_steady_state(routers, providers, backbone, evidence))
@@ -343,11 +349,11 @@ def run_vpn_tests(nodes, devices, links, runtime, *, transport, inspect_transpor
         try:
             check_service_data(nodes, routers, devices, sites, labels, paths, directory,
                                capture_enabled=capture_blocker is None, df_enabled=df_enabled,
-                               force_ingress=force_ingress)
+                               force_ingress=force_ingress, journal=journal)
         except CaptureUnavailable as exc:
             capture_blocker = str(exc)
             check_service_data(nodes, routers, devices, sites, labels, paths, directory,
-                               capture_enabled=False, df_enabled=df_enabled, force_ingress=force_ingress)
+                               capture_enabled=False, df_enabled=df_enabled, force_ingress=force_ingress, journal=journal)
         print(f"PASS {name} same-tenant LAN and probe pings and cross-tenant ping isolation", flush=True)
         if capture_blocker is None:
             print(f"PASS {name} two-label, PHP, correct access delivery, and cross-tenant capture checks", flush=True)
@@ -355,7 +361,7 @@ def run_vpn_tests(nodes, devices, links, runtime, *, transport, inspect_transpor
             print(f"PASS {name} 1500-byte DF probes in all four directions", flush=True)
 
     phase("primary", "primary")
-    with primary_link_fault(routers, backbone, lambda: phase("primary", "restored")):
+    with primary_link_fault(routers, backbone, lambda: phase("primary", "restored"), journal=journal):
         phase("alternate", "alternate")
     wait_for(f"restored {transport} readiness",
              lambda: verify_steady_transport(routers, providers, wire, evidence / "restored"))
@@ -369,7 +375,7 @@ def test_l3vpn(nodes, devices, links, runtime):
         return verify_label_tables(routers, providers, wire, evidence, service_labels=service_labels)
 
     return run_vpn_tests(nodes, devices, links, runtime, transport="LDP",
-                         inspect_transport=inspect_ldp, verify_steady_transport=verify_sessions)
+                         inspect_transport=inspect_ldp, verify_steady_transport=verify_sessions, force_ingress=True)
 
 
 if __name__ == "__main__":

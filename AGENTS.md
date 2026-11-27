@@ -33,3 +33,7 @@
   Run parser and runtime acceptance through their separate opt-in
   targets. Require authorization for live operations and preserve
   evidence status and deployment ownership during cleanup.
+
+- Run setup system operations only when explicitly authorized. Keep local
+  acceptance keys, receipts, logs and packet captures outside tracked files.
+  Stable release decisions require a full, matching live evidence record.

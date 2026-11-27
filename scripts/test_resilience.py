@@ -4,7 +4,6 @@
 from argparse import ArgumentParser
 from dataclasses import asdict
 import json
-import os
 from pathlib import Path
 import platform
 from shutil import which
@@ -18,13 +17,13 @@ import yaml
 from convergence_metrics import changes, probe_metrics, probe_samples, stable_sequence, transition_bounds
 from fault_injection import (FaultJournal, Interrupted, checked_deployment, handle_signals,
                              stamp)
-from lab import active, deployment_inventory, locked, local_docker, output, test_base_network, topology_path
+from lab import containerlab_binary, active, deployment_inventory, locked, local_docker, output, test_base_network, topology_path
 from mpls_capture import CaptureUnavailable, namespace_command
 from resilience_evidence import Evidence, IsolationFailure, Poller, command, storage
 from mpls_forwarding import verify_kernel_scope
 from test_isis import address, verify_steady_state
 from traffic_probe import Parameters, continuous, ensure_running, flows_for
-from validate_isis import VPN_PROFILES
+from validate_isis import PROFILES
 from validate_l3vpn import PES, opposite_pe
 from validate_topology import require
 
@@ -59,7 +58,7 @@ def versions(evidence, tools):
     require("@sha256:" in image, "PE image does not record a pinned digest")
     return {"git_sha": output("git", "rev-parse", "HEAD"), "os": platform.platform(),
             "kernel": platform.release(), "docker": output("docker", "version", "--format", "{{.Server.Version}}"),
-            "containerlab": output(os.getenv("CLAB_BIN", "containerlab"), "version"),
+            "containerlab": output(containerlab_binary(), "version"),
             "frr": command(pe, "vtysh", "-c", "show version", decode=False).splitlines()[0],
             "frr_image_digest": image.split("@", 1)[1], "tools": tools}
 
@@ -373,7 +372,7 @@ def run_campaign(profile, scenario_ids, params, root=None):
 
 def recover(profile=None):
     model = deployment_inventory(active(profile))
-    state, nodes, _ = checked_deployment(profile, model.devices)
+    state, nodes, _ = checked_deployment(profile, model.devices, allowed_profiles=PROFILES)
     journal = FaultJournal(state, nodes, model.links, model.sites, command)
     if not journal.entries:
         print("No fault recovery entries for the active deployment.")
@@ -384,7 +383,7 @@ def recover(profile=None):
 
 def main():
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--profile", choices=VPN_PROFILES)
+    parser.add_argument("--profile", choices=PROFILES)
     parser.add_argument("--scenario", nargs="+", metavar="ID")
     parser.add_argument("--recover", action="store_true")
     add_parameters(parser)

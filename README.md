@@ -45,6 +45,11 @@ Runtime acceptance for PART 02–09 remains open. See the
 [testing framework](docs/testing-framework.md) and
 [PART 09 validation record](docs/testing-validation.md).
 
+PART 10 prepares the `v1.0.0-rc.1` source candidate with an Ubuntu
+bootstrap, final audit and evidence-bound release gate. Live Linux
+acceptance remains open. [Linux quick start](docs/linux-quickstart.md) ·
+[Final validation](docs/final-validation.md) · [Known limitations](docs/known-limitations.md)
+
 ## Network design
 
 Provider AS **65000** connects **PE1 (Ankara)** and **PE2 (Istanbul)** over two

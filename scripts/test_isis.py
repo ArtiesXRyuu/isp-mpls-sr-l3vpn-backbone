@@ -10,6 +10,7 @@ from pathlib import Path
 import subprocess
 import sys
 from tempfile import mkdtemp
+from types import SimpleNamespace
 import time
 
 import yaml
@@ -186,18 +187,34 @@ def ping_loopbacks(routers, providers, pairs, evidence_path):
             evidence.write(result)
 
 
+def make_fault_journal(nodes, links, sites=None):
+    from fault_injection import FaultJournal
+    from lab import active
+    from resilience_evidence import command
+
+    state = active()
+    require(state is not None, "Fault testing requires an active deployment")
+    journal = FaultJournal(state, nodes, links, sites or {}, command)
+    require(not journal.entries, "Recover the pending fault before testing")
+    return journal
+
+
 @contextmanager
-def primary_link_fault(routers, backbone, check_restored):
+def primary_link_fault(routers, backbone, check_restored, *, journal=None):
+    from fault_injection import handle_signals
+
     fault = next(link for link in backbone if link["backbone_path"] == "primary"
                  and {end["device"] for end in link["endpoints"]} == {"P1", "P2"})
     endpoint = next(end for end in fault["endpoints"] if end["device"] == "P1")
-    node, port = routers["P1"], endpoint["interface"]
-    try:
-        node_exec(node, "ip", "link", "set", "dev", port, "down")
-        yield
-    finally:
-        node_exec(node, "ip", "link", "set", "dev", port, "up")
-        check_restored()
+    journal = make_fault_journal(routers, backbone) if journal is None else journal
+    scenario = SimpleNamespace(kind="link", endpoints=(("P1", endpoint["interface"]),))
+    with handle_signals():
+        try:
+            journal.inject(scenario)
+            yield
+        finally:
+            journal.restore()
+            check_restored()
 
 
 def test_isis(nodes, devices, links, runtime):

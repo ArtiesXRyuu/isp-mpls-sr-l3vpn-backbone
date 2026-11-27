@@ -17,6 +17,7 @@ from automation.profiles import PROFILES, VPN_PROFILES
 import lab
 from compare_resilience import compare
 from fault_injection import Interrupted, finish_cleanup, handle_signals
+from release_evidence import identity, write_receipt
 from run_tests import execute, make
 from test_isis import test_isis
 from test_ldp import test_ldp
@@ -169,6 +170,9 @@ def run_profile(report, profile):
         if state:
             print(f"Deployment evidence: {lab.topology_path(state).parent.relative_to(ROOT)}")
             lab.status(state)
+            if state.get("schema") == 2:
+                (report.directory / f"{profile}-deployment.json").write_text(
+                    json.dumps(identity(state)) + "\n", encoding="utf-8")
         else:
             raise RuntimeBlocked("No trial deployment was created")
 
@@ -295,6 +299,13 @@ def run_acceptance(profiles, resilience, continue_on_failure):
     if tuple(profiles) == PROFILES and resilience == "full" and report.status == "PASS":
         report.runtime_acceptance = "PASS"
         report.write()
+        try:
+            write_receipt(report.directory)
+        except (ValueError, KeyError, AttributeError, TypeError, OSError, subprocess.SubprocessError) as exc:
+            report.runtime_acceptance = "OPEN"
+            key = "evidence-seal"
+            report.stages[key] = Stage(key, "PART 10", "security", ("release_evidence.write_receipt",))
+            report.complete(key, report.begin(key), 1, reason=str(exc))
     return report.exit_code
 
 

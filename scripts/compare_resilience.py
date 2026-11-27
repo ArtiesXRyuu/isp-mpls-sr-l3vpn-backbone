@@ -16,6 +16,7 @@ from automation.generate_configs import Generator
 from automation.inventory_model import read_inventory
 from fault_injection import Interrupted, finish_cleanup, handle_signals
 from lab import FAULT_JOURNAL, RUNTIME, active, deploy, destroy, local_docker, locked, topology_path
+from release_evidence import identity
 from resilience_reports import write_comparison
 from test_resilience import add_parameters, configured, options, recover, run_campaign
 from validate_isis import VPN_PROFILES
@@ -64,6 +65,8 @@ def compare(params, scenarios, *, root=None):
                                 state = active()
                                 require(state is None or state["token"] == token and state["profile"] == profile,
                                         "Comparison will not clean a deployment it did not create")
+                                if state and state.get("schema") == 2:
+                                    execution[profile]["deployment"] = identity(state)
                                 if state and topology_path(state).with_name(FAULT_JOURNAL).exists():
                                     recover(profile)
                                 destroy(state)

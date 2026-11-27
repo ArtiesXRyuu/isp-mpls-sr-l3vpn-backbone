@@ -9,6 +9,8 @@ from ipaddress import IPv4Address, IPv4Interface, IPv4Network
 import json
 import os
 import re
+import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -37,7 +39,7 @@ def run(*args, capture=False, data=None, env=None, timeout=None):
 
 
 def output(*args):
-    return run(*args, capture=True).stdout.strip()
+    return run(*args, capture=True, timeout=30).stdout.strip()
 
 
 def local_docker():
@@ -81,7 +83,10 @@ def checked_management(settings, lab_networks):
 def locked():
     RUNTIME.mkdir(exist_ok=True)
     require(not RUNTIME.is_symlink(), "The runtime directory must be inside this checkout")
-    with (RUNTIME / ".lock").open("a") as lock:
+    fd = os.open(RUNTIME / ".lock", os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    with os.fdopen(fd, "w") as lock:
+        entry = os.fstat(lock.fileno())
+        require(stat.S_ISREG(entry.st_mode) and entry.st_nlink == 1, "The lab lock must be an ordinary file")
         fcntl.flock(lock, fcntl.LOCK_EX)
         yield
 
@@ -138,10 +143,15 @@ def owned(state):
     return nodes, next(iter(networks), None)
 
 
+def containerlab_binary():
+    local = ROOT / "artifacts/setup/containerlab/containerlab"
+    return os.getenv("CLAB_BIN") or (str(local) if local.is_file() else "containerlab")
+
+
 def clab(state, action, *args):
     env = {**os.environ, "CLAB_LABDIR_BASE": str(topology_path(state).parent)}
-    run(os.getenv("CLAB_BIN", "containerlab"), action, "--runtime", "docker",
-        "--topo", str(topology_path(state)), *args, env=env)
+    run(containerlab_binary(), action, "--runtime", "docker",
+        "--topo", str(topology_path(state)), *args, env=env, timeout=240)
 
 
 def plan_interfaces(links, settings):
@@ -233,7 +243,7 @@ def deploy(*, profile, generator=None, token=None):
         run("bash", str(ROOT / "scripts/preflight.sh"), env={**os.environ, "LAB_PYTHON": sys.executable})
         subnet = checked_management(settings, model.networks)
         require(not containers(names), "An existing container uses a lab node name")
-        run("docker", "pull", image)
+        run("docker", "pull", image, timeout=180)
         check_frr_parser(image, {name: candidate / name for name in files if name.endswith(".conf")})
 
     token = uuid4().hex if token is None else token
@@ -244,7 +254,7 @@ def deploy(*, profile, generator=None, token=None):
 
     try:
         run("docker", "network", "create", "--driver", "bridge", "--internal",
-            "--subnet", subnet, "--label", f"{OWNER}={token}", network_name(state))
+            "--subnet", subnet, "--label", f"{OWNER}={token}", network_name(state), timeout=30)
         clab(state, "deploy", "--skip-labdir-acl")
         nodes, _ = owned(state)
         require(len(nodes) == len(names), "Containerlab did not create all nodes")
@@ -325,7 +335,7 @@ def destroy(state):
     require(not remaining, "Containerlab left containers behind. Correct the error and retry make destroy.")
     if network:
         # Docker refuses to delete networks still attached to any container.
-        run("docker", "network", "rm", network["Id"])
+        run("docker", "network", "rm", network["Id"], timeout=30)
     final_nodes, final_network = owned(state)
     require(not final_nodes and final_network is None,
             "Owned lab resources remain. Keep the deployment record and retry make destroy.")
@@ -509,8 +519,25 @@ def prepare_test(profile):
     return nodes, model.devices, model.links, topology_path(state).parent
 
 
+def check_docker_host():
+    # The caller must have selected a local socket before asking Docker for server information.
+    info = json.loads(run("docker", "info", "--format", "{{json .}}", capture=True, timeout=15).stdout)
+    version = info["ServerVersion"]
+    print(f"PASS local Docker Engine {version}", flush=True)
+    require(not any("name=rootless" in item for item in info.get("SecurityOptions") or []),
+            "rootless Docker does not qualify for this host-namespace Containerlab deployment")
+    root = info["DockerRootDir"]
+    require(root.startswith("/"), "Docker data root must be an absolute local path")
+    available = shutil.disk_usage(root).free
+    require(available >= 2 * 1024 ** 3, "Need 2 GiB of free space on the Docker data filesystem")
+    print(f"PASS Docker data filesystem has {available // 1024} KiB available")
+
+
 def main(action, profile):
     local_docker()
+    if action == "check-docker":
+        check_docker_host()
+        return
     if action == "check-management":
         from automation.inventory_model import read_inventory
 
@@ -529,7 +556,7 @@ def main(action, profile):
 
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("deploy", "status", "destroy", "test-base", "check-management"))
+    parser.add_argument("action", choices=("deploy", "status", "destroy", "test-base", "check-management", "check-docker"))
     parser.add_argument("--profile", choices=PROFILES)
     args = parser.parse_args()
     try:

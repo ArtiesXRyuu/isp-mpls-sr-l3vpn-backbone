@@ -9,6 +9,13 @@
     "url": "https://github.com/srl-labs/containerlab/releases/download/v0.72.0/containerlab_0.72.0_linux_amd64.tar.gz",
     "sha256": "dc2abed956687df276a66e3cd8ce75aac0fc65f16957cc1671a4f64159bd0c4c",
     "schema_url": "https://raw.githubusercontent.com/srl-labs/containerlab/60c9eee8aef85ebd3d89892566f0b28da195f1ee/schemas/clab.schema.json",
-    "schema_sha256": "75b9a5e0d3a6150e0b915b1c07f280f5bdf834fab6d9f6d163485bf6e920a4fa"
+    "schema_sha256": "75b9a5e0d3a6150e0b915b1c07f280f5bdf834fab6d9f6d163485bf6e920a4fa",
+    "binary_sha256": "99f20fff301e67d8e80fb0c0ac4334111487610a904d669be152fa5a1bac09dd"
+  },
+  "node": {
+    "series": 22,
+    "version": "22.23.5",
+    "url": "https://nodejs.org/dist/v22.23.5/node-v22.23.5-linux-x64.tar.xz",
+    "sha256": "cdeb8670a0c81f51b4dc4ac61919f9b1ad917b304bf8221eb939570663d240f8"
   }
 }

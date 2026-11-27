@@ -1,7 +1,14 @@
 .DEFAULT_GOAL := help
 
 PROFILE ?=
-PYTHON ?= python3
+PYTHON ?= $(if $(wildcard .venv/bin/python),$(CURDIR)/.venv/bin/python,python3)
+BOOTSTRAP_PYTHON ?= $(PYTHON)
+ifneq ($(wildcard artifacts/setup/node/bin/node),)
+export PATH := $(CURDIR)/artifacts/setup/node/bin:$(PATH)
+endif
+ALLOW_SYSTEM ?= 0
+ALLOW_DOCKER_SERVICE ?= 0
+ALLOW_MODULES ?= 0
 export LAB_PYTHON = $(PYTHON)
 REPORT_FORMAT ?= text
 RESILIENCE ?= none
@@ -23,6 +30,7 @@ help:
 	@printf '%s\n' 'Targets: validate validate-frr preflight deploy status test-base test-isis test-ldp test-l3vpn test-sr-mpls test-resilience test-resilience-offline compare-resilience recover-fault destroy' \
 		'Test targets: lint test-unit test-offline test-regression test-coverage test-ci test-parser test-runtime test-runtime-all acceptance-report' \
 		'Automation targets: validate-inventory generate generate-all check-generated sync-generated collect-state healthcheck test-automation-offline' \
+		'Setup targets: setup-check setup-plan setup doctor verify-installation release-check' \
 		'Deploy with PROFILE=base (default), PROFILE=isis, PROFILE=ldp, PROFILE=ldp-vpn, or PROFILE=sr-mpls.'
 
 validate: validate-static
@@ -147,3 +155,33 @@ test-runtime-all:
 
 acceptance-report:
 	@"$(PYTHON)" scripts/run_acceptance.py --report
+
+
+.PHONY: setup-check setup-plan setup setup-system-packages setup-start-docker setup-load-modules doctor verify-installation release-check
+
+setup-check:
+	"$(BOOTSTRAP_PYTHON)" scripts/host_setup.py check
+
+setup-plan:
+	"$(BOOTSTRAP_PYTHON)" scripts/host_setup.py plan
+
+setup:
+	"$(BOOTSTRAP_PYTHON)" scripts/host_setup.py user
+
+setup-system-packages:
+	"$(BOOTSTRAP_PYTHON)" scripts/host_setup.py system-packages $(if $(filter 1,$(ALLOW_SYSTEM)),--authorized)
+
+setup-start-docker:
+	"$(BOOTSTRAP_PYTHON)" scripts/host_setup.py docker-service $(if $(filter 1,$(ALLOW_DOCKER_SERVICE)),--authorized)
+
+setup-load-modules:
+	"$(BOOTSTRAP_PYTHON)" scripts/host_setup.py modules $(if $(filter 1,$(ALLOW_MODULES)),--authorized)
+
+doctor:
+	"$(BOOTSTRAP_PYTHON)" scripts/host_setup.py doctor
+
+verify-installation:
+	"$(BOOTSTRAP_PYTHON)" scripts/host_setup.py verify
+
+release-check:
+	"$(PYTHON)" scripts/release_check.py

@@ -107,10 +107,11 @@ def read_catalog(devices, links, document=None):
     return scenarios, defaults["measurement"]
 
 
-def checked_deployment(profile, devices):
-    require(profile is None or profile in VPN_PROFILES, "A VPN profile is required")
+def checked_deployment(profile, devices, *, allowed_profiles=VPN_PROFILES):
+    label = "A VPN profile is required" if allowed_profiles == VPN_PROFILES else "An eligible lab profile is required"
+    require(profile is None or profile in allowed_profiles, label)
     state = active(profile)
-    require(state is not None and state["profile"] in VPN_PROFILES, "No eligible recorded VPN deployment")
+    require(state is not None and state["profile"] in allowed_profiles, "No eligible recorded VPN deployment")
     expected = {d["runtime_name"] for d in devices.values()}
     require(set(state["nodes"]) == expected, "Recorded nodes do not match inventory")
     nodes, net = owned(state)

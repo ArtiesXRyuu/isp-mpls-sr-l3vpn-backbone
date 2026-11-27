@@ -58,20 +58,24 @@ def fetch_clab(directory):
     require(spec["version"] == runtime_settings()["containerlab"]["version"], "Containerlab tool pin differs from inventory")
     archive = download(spec["url"], spec["sha256"], os.environ.get("CLAB_ARCHIVE"))
     schema = download(spec["schema_url"], spec["schema_sha256"], os.environ.get("CLAB_SCHEMA"))
+    executable = binary(archive, "containerlab")
+    require(digest(executable) == spec["binary_sha256"], "Unexpected Containerlab executable checksum")
     directory.mkdir()
-    write_tree(directory, {"containerlab": binary(archive, "containerlab"), "clab.schema.json": schema})
+    write_tree(directory, {"containerlab": executable, "clab.schema.json": schema})
     (directory / "containerlab").chmod(0o755)
     version = subprocess.check_output([str(directory / "containerlab"), "version"], text=True, timeout=15)
     require(re.search(rf"^\s*version:\s*{re.escape(spec['version'])}\s*$", version, re.M), "Unexpected Containerlab version")
     print(f"PASS Containerlab {spec['version']} release executable")
 
 
-def validate_workflows():
+def validate_workflows(*, install=True):
     spec = pins()["actionlint"]
     directory = safe_path(ROOT, "artifacts/ci-tools")
     directory.mkdir(parents=True, exist_ok=True)
     executable = safe_path(directory, "actionlint")
     if not executable.exists():
+        if not install:
+            raise Unavailable("Verified actionlint is missing. Run make setup.")
         archive = download(spec["url"], spec["sha256"], os.getenv("ACTIONLINT_ARCHIVE"))
         content = binary(archive, "actionlint")
         require(digest(content) == spec["binary_sha256"], "Unexpected actionlint executable digest")
@@ -180,7 +184,7 @@ def whitespace():
 
 if __name__ == "__main__":
     flags = ArgumentParser(description=__doc__)
-    actions = {"workflows": validate_workflows, "verify-image": verify_image, "negative": parser_negative,
+    actions = {"workflows": validate_workflows, "verify-workflows": lambda: validate_workflows(install=False), "verify-image": verify_image, "negative": parser_negative,
                "determinism": determinism, "whitespace": whitespace, "fetch": fetch_clab, "topologies": topologies}
     flags.add_argument("action", choices=actions)
     flags.add_argument("directory", type=Path, nargs="?")

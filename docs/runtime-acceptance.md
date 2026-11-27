@@ -1,5 +1,14 @@
 # Integrated Linux acceptance
 
+The integrated runner polls protocol readiness before each profile test.
+Default per-profile readiness is 120 seconds with two seconds between
+samples. Override with `READINESS_TIMEOUT` and `READINESS_INTERVAL` on
+`make test-runtime` or `make test-runtime-all`. Missing expected neighbors,
+sessions, and routes can be pending while the deployment converges. Wrong
+ownership, invalid snapshots, and structural failures stop immediately.
+The profile state report records the last completed sample and attempt
+count. Timeout and interruption retain the normal owned cleanup path.
+
 Use a compatible, authorized Linux amd64 host. Follow the
 [deployment prerequisites](deployment.md) for rootful local Docker,
 Containerlab 0.72.0, kernel VRF and MPLS support, permissions,

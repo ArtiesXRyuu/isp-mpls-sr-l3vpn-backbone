@@ -15,7 +15,7 @@ import time
 
 import yaml
 
-from convergence_metrics import changes, ms, probe_metrics, probe_samples, stable_sequence, transition_bounds
+from convergence_metrics import changes, probe_metrics, probe_samples, stable_sequence, transition_bounds
 from fault_injection import (FaultJournal, Interrupted, checked_deployment, handle_signals,
                              stamp)
 from lab import active, deployment_inventory, locked, local_docker, output, test_base_network, topology_path

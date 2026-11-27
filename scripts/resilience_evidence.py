@@ -12,7 +12,7 @@ import time
 from fault_injection import path_names, stamp
 from mpls_capture import capture, echo_requests, correlate_captures, namespace_command
 from mpls_forwarding import IMPLICIT_NULL, linux_hops, neighbors_on_wire
-from test_isis import address, rib_nexthops, selected_route, write_evidence
+from test_isis import address, rib_nexthops, selected_route
 from test_ldp import label_number
 from test_l3vpn import (check_ingress_isolation, check_ping, verify_global_isolation,
                         verify_vpn_control, verify_vrf_routes)

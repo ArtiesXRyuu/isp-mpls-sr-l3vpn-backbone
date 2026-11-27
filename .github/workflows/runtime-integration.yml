@@ -1,0 +1,66 @@
+name: Linux runtime acceptance
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Authorize testing on the dedicated Linux lab runner
+        type: boolean
+        required: true
+        default: false
+      resilience:
+        description: Optional resilience mode
+        type: choice
+        options: [none, smoke, full]
+        default: none
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backbone-runtime-main
+  cancel-in-progress: false
+
+jobs:
+  qualify:
+    if: github.ref == 'refs/heads/main' && inputs.confirm
+    runs-on: [self-hosted, Linux, X64, backbone-lab]
+    timeout-minutes: 330
+    steps:
+      - name: Checkout dispatched main revision
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+      - name: Verify main revision
+        shell: bash
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main
+      - name: Qualify Linux lab
+        env:
+          RESILIENCE_MODE: ${{ inputs.resilience }}
+        shell: bash
+        run: |
+          case "$RESILIENCE_MODE" in
+            none|smoke|full) ;;
+            *) exit 2 ;;
+          esac
+          venv="$RUNNER_TEMP/backbone-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          python3 -m venv "$venv"
+          "$venv/bin/python" -m pip install --require-hashes --only-binary=:all: -r requirements-dev.txt
+          make test-runtime-all PYTHON="$venv/bin/python" RESILIENCE="$RESILIENCE_MODE"
+      - name: Upload runtime summaries
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4.6.2
+        with:
+          name: runtime-acceptance-summary
+          path: |
+            test-results/acceptance-*/report.json
+            test-results/acceptance-*/report.md
+            test-results/acceptance-*/stages.xml
+            test-results/acceptance-*/stages.csv
+          retention-days: 7
+          if-no-files-found: warn

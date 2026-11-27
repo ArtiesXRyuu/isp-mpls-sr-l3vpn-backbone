@@ -9,8 +9,11 @@ import sys
 
 import yaml
 
-from automation.profiles import (BASELINE_PROTOCOLS, LDP_PROFILES, MPLS_PROFILES, PROFILES, VPN_PROFILES,
-                                 node_spec, read_profiles)
+from automation.profiles import BASELINE_PROTOCOLS, node_spec, read_profiles
+from automation.profiles import LDP_PROFILES as LDP_PROFILES
+from automation.profiles import MPLS_PROFILES as MPLS_PROFILES
+from automation.profiles import PROFILES as PROFILES
+from automation.profiles import VPN_PROFILES as VPN_PROFILES
 from validate_topology import ROOT, read_design, require
 
 

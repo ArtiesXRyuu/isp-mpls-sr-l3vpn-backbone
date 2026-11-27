@@ -100,6 +100,14 @@ protocol and resilience criterion. Retain separate evidence for
 offline generation and live acceptance. The live criteria remain
 open. See the [validation record](automation-validation.md).
 
+## PART 09 integrated testing acceptance
+
+Run the static, offline, and pinned parser checks and retain their
+reports. On a compatible Linux host, run all profiles sequentially
+with the PART 07 full campaign and verify final cleanup. The
+[centralized runner](runtime-acceptance.md) preserves the acceptance
+criteria above and records unmet or unexecuted checks explicitly.
+
 ## Future runtime checks
 
 Execute VPN steady-state and failure checks independently in clean

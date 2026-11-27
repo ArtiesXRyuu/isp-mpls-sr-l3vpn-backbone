@@ -13,7 +13,7 @@ from tempfile import mkdtemp
 
 import yaml
 
-from lab import json_ip, local_docker, locked, node_exec, prepare_test
+from lab import json_ip, local_docker, locked, prepare_test
 from mpls_forwarding import (FIRST_DYNAMIC_LABEL, IMPLICIT_NULL, PE_DIRECTIONS, linux_hops,
                              neighbors_on_wire, transport_paths, verify_kernel_scope)
 from mpls_capture import CaptureUnavailable, capture, correlate_captures

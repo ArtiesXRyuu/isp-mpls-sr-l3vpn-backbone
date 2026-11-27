@@ -9,7 +9,6 @@ import os
 from pathlib import Path
 import secrets
 import select
-import signal
 import socket
 import struct
 import subprocess

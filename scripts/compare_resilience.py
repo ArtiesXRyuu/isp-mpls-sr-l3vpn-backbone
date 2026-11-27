@@ -8,21 +8,26 @@ import subprocess
 import sys
 from tempfile import mkdtemp
 
+from uuid import uuid4
+
 import yaml
 
 from automation.generate_configs import Generator
 from automation.inventory_model import read_inventory
-from fault_injection import Interrupted, handle_signals
-from lab import RUNTIME, active, deploy, destroy, local_docker, locked
+from fault_injection import Interrupted, finish_cleanup, handle_signals
+from lab import FAULT_JOURNAL, RUNTIME, active, deploy, destroy, local_docker, locked, topology_path
 from resilience_reports import write_comparison
-from test_resilience import add_parameters, configured, options, run_campaign
+from test_resilience import add_parameters, configured, options, recover, run_campaign
 from validate_isis import VPN_PROFILES
 from validate_topology import ROOT, require
 
 
-def compare(params, scenarios):
+def compare(params, scenarios, *, root=None):
     require(active() is None, "Comparison requires no active deployment. Finish or destroy the current lab first.")
-    root = Path(mkdtemp(prefix="resilience-comparison-", dir=RUNTIME))
+    if root is None:
+        root = Path(mkdtemp(prefix="resilience-comparison-", dir=RUNTIME))
+    else:
+        root.mkdir()
     print(f"Comparison evidence: {root}", flush=True)
     results = {}
     execution = {profile: {"status": "NOT RUN"} for profile in VPN_PROFILES}
@@ -40,8 +45,9 @@ def compare(params, scenarios):
                 generator = Generator()
                 for profile in VPN_PROFILES:
                     cleanup_error = None
+                    token = uuid4().hex
                     try:
-                        deploy(profile=profile, generator=generator)
+                        deploy(profile=profile, generator=generator, token=token)
                         reports = run_campaign(profile, scenarios, params, root / profile)
                         results[profile] = reports
                         statuses = {report["status"] for report in reports}
@@ -54,7 +60,13 @@ def compare(params, scenarios):
                         execution[profile] = {"status": "FAIL", "error": str(exc)}
                     finally:
                         try:
-                            destroy(active(profile))
+                            with finish_cleanup():
+                                state = active()
+                                require(state is None or state["token"] == token and state["profile"] == profile,
+                                        "Comparison will not clean a deployment it did not create")
+                                if state and topology_path(state).with_name(FAULT_JOURNAL).exists():
+                                    recover(profile)
+                                destroy(state)
                         except Exception as exc:
                             cleanup_error = str(exc)
                             execution[profile].update(status="FAIL", cleanup=cleanup_error)

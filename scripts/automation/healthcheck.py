@@ -1,6 +1,6 @@
 """Evaluate a small profile-aware health check without claiming runtime acceptance."""
 
-from ipaddress import IPv4Interface, IPv4Network
+from ipaddress import IPv4Interface
 
 from automation.collect_state import collect_node, protocols_for, resilience_status
 from automation.manifest import DEPLOYMENT_MANIFEST, SNAPSHOT

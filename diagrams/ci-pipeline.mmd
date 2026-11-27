@@ -1,0 +1,10 @@
+flowchart LR
+    Revision["Pull request, main push or manual run"]
+    Revision --> Static["Static and offline matrix"]
+    Revision --> Parser["Pinned parser and offline topology"]
+    Static --> Offline["JUnit, coverage and offline reports"]
+    Parser --> ParserReports["Parser and topology reports"]
+    Main["Authorized manual run on main"] --> Preflight["Dedicated Linux runner and preflight"]
+    Preflight --> Profiles["Owned profile deployment, tests and cleanup"]
+    Profiles --> Resilience["Optional smoke or full resilience"]
+    Resilience --> Runtime["Runtime evidence and cleanup summary"]

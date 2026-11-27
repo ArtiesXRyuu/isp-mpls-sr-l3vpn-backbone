@@ -39,6 +39,12 @@ configuration snapshot. See the [automation guide](docs/network-automation.md)
 and [PART 08 validation record](docs/automation-validation.md).
 Runtime acceptance for PART 02–08 remains open.
 
+PART 09 adds the Pytest regression suite, offline coverage, and
+separate static, parser, and authorized Linux runtime workflows.
+Runtime acceptance for PART 02–09 remains open. See the
+[testing framework](docs/testing-framework.md) and
+[PART 09 validation record](docs/testing-validation.md).
+
 ## Network design
 
 Provider AS **65000** connects **PE1 (Ankara)** and **PE2 (Istanbul)** over two

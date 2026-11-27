@@ -27,6 +27,12 @@ before switching profiles. See the [deployment guide](docs/deployment.md),
 [PART 05 validation record](docs/l3vpn-validation.md), and
 [PART 06 validation record](docs/sr-mpls-validation.md).
 
+PART 07 adds inventory-scoped link and core-router isolation tests,
+recovery, and LDP versus SR-MPLS convergence reporting. Run
+`make test-resilience-offline` for the synthetic checks. The live
+commands and their remaining acceptance criteria are in the
+[PART 07 validation record](docs/resilience-validation.md).
+
 ## Network design
 
 Provider AS **65000** connects **PE1 (Ankara)** and **PE2 (Istanbul)** over two

@@ -18,9 +18,17 @@ acceptance for both profiles is open.
 | Failover intent | IS-IS shifts the path to the alternate links. Zebra uses the eligible LDP mapping for the new next hop. | IS-IS SPF shifts the path while the remote PE's Node-SID stays constant. |
 | Configuration | Provider LDP identities, discovery ports, and FEC policy in addition to IS-IS. | SRGB, SRLB, Prefix-SID indexes, and guarded Zebra label-pool setup in addition to IS-IS. |
 | Compatibility | Qualify LDP bindings, Linux LFIB actions, and MPLS VPN recursion on the pinned release. | Qualify experimental IS-IS SR, range reservations, SR label installation, and VPN recursion together. |
-| Traffic engineering potential | This profile follows the IGP shortest path. | Segments can represent nodes or adjacencies. This phase uses shortest-path Node-SIDs and defers explicit segment policies and resilience features. |
+| Traffic engineering potential | This profile follows the IGP shortest path. | Segments can represent nodes or adjacencies. This phase uses shortest-path Node-SIDs and defers explicit segment policies and local repair features. |
 
 Measurements of convergence, latency, throughput, and loss require
 live runs. Static validations and preflight results are recorded in the
 [LDP validation](mpls-validation.md), [LDP VPN validation](l3vpn-validation.md),
 and [SR-MPLS validation](sr-mpls-validation.md) records.
+
+PART 07 uses `make compare-resilience` to run identical F01–F10
+link and core-router isolation trials across separate deployments.
+Compare matched per-flow loss and recovery samples, control-plane
+bounds, BGP observations, and restoration. No runtime ranking is
+available.
+
+[Measurement method](convergence-methodology.md) · [Validation status](resilience-validation.md)

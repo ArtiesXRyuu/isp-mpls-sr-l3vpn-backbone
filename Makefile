@@ -2,17 +2,27 @@
 
 PROFILE ?=
 profile_option = $(if $(PROFILE),--profile "$(PROFILE)")
+scenario_option = $(if $(SCENARIO),--scenario $(foreach scenario,$(SCENARIO),"$(scenario)"))
+resilience_options = $(scenario_option) \
+	$(if $(REPETITIONS),--repetitions "$(REPETITIONS)") \
+	$(if $(INTERVAL),--interval "$(INTERVAL)") \
+	$(if $(PROBE_TIMEOUT),--probe-timeout "$(PROBE_TIMEOUT)") \
+	$(if $(WARMUP),--warmup "$(WARMUP)") \
+	$(if $(RECOVERY_WINDOW),--recovery-window "$(RECOVERY_WINDOW)") \
+	$(if $(POLL_INTERVAL),--poll-interval "$(POLL_INTERVAL)") \
+	$(if $(STABLE_PROBES),--stable-probes "$(STABLE_PROBES)")
 
-.PHONY: help validate validate-frr preflight deploy status test-base test-isis test-ldp test-l3vpn test-sr-mpls destroy
+.PHONY: help validate validate-frr preflight deploy status test-base test-isis test-ldp test-l3vpn test-sr-mpls test-resilience test-resilience-offline compare-resilience recover-fault destroy
 
 help:
-	@printf '%s\n' 'Targets: validate validate-frr preflight deploy status test-base test-isis test-ldp test-l3vpn test-sr-mpls destroy' \
+	@printf '%s\n' 'Targets: validate validate-frr preflight deploy status test-base test-isis test-ldp test-l3vpn test-sr-mpls test-resilience test-resilience-offline compare-resilience recover-fault destroy' \
 		'Deploy with PROFILE=base (default), PROFILE=isis, PROFILE=ldp, PROFILE=ldp-vpn, or PROFILE=sr-mpls.'
 
 validate:
 	python3 scripts/validate_topology.py
 	python3 scripts/validate_sr_mpls.py
 	python3 scripts/test_sr_mpls_offline.py
+	python3 scripts/test_resilience_offline.py
 	python3 -m py_compile scripts/*.py
 	bash -n scripts/preflight.sh
 	sh -n configs/base/daemons
@@ -53,6 +63,18 @@ test-l3vpn:
 
 test-sr-mpls:
 	python3 scripts/test_sr_mpls.py $(profile_option)
+
+test-resilience:
+	python3 scripts/test_resilience.py $(profile_option) $(resilience_options)
+
+test-resilience-offline:
+	python3 scripts/test_resilience_offline.py
+
+compare-resilience:
+	python3 scripts/compare_resilience.py $(resilience_options)
+
+recover-fault:
+	python3 scripts/test_resilience.py --recover $(profile_option)
 
 destroy:
 	python3 scripts/lab.py destroy $(profile_option)

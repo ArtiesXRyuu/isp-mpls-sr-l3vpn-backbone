@@ -1,0 +1,25 @@
+defaults:
+  profiles: [ldp-vpn, sr-mpls]
+  prerequisites: owned-steady-state
+  recovery: restore-recorded-interface-state-and-verify-primary
+  measurement:
+    interval: 0.1
+    probe_timeout: 1.0
+    warmup: 3.0
+    recovery_window: 60.0
+    poll_interval: 0.5
+    stable_probes: 5
+    repetitions: 3
+scenarios:
+  - {id: F01, type: link, targets: [bb-pe1-p1], path: alternate, service: available}
+  - {id: F02, type: link, targets: [bb-p1-p2], path: alternate, service: available}
+  - {id: F03, type: link, targets: [bb-p2-pe2], path: alternate, service: available}
+  - {id: F04, type: link, targets: [bb-pe1-p3], path: primary, service: available}
+  - {id: F05, type: link, targets: [bb-p3-p4], path: primary, service: available}
+  - {id: F06, type: link, targets: [bb-p4-pe2], path: primary, service: available}
+  - {id: F07, type: router-isolation, targets: [P1], path: alternate, service: available}
+  - {id: F08, type: router-isolation, targets: [P2], path: alternate, service: available}
+  - {id: F09, type: router-isolation, targets: [P3], path: primary, service: available}
+  - {id: F10, type: router-isolation, targets: [P4], path: primary, service: available}
+  - {id: F11, type: dual-link, targets: [bb-p1-p2, bb-p3-p4], path: disconnected, service: unavailable}
+  - {id: F12, type: restoration, targets: [F11], path: primary, service: available}

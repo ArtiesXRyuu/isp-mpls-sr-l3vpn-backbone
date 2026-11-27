@@ -19,7 +19,7 @@ from automation.generate_configs import Generator, publish_generated
 from automation.manifest import TOPOLOGY, digest, safe_path, tree_files, write_tree
 from automation.profiles import runtime_settings
 from automation.render_topology import parse_topology
-from lab import local_docker
+from docker_endpoint import local_docker
 from validate_topology import ROOT, require
 
 
@@ -112,6 +112,7 @@ def verify_image():
 
 
 def parser_negative():
+    local_docker()
     image = runtime_settings()["frrouting"]["image"]
     invalid = "part09-invalid-command"
     result = subprocess.run(

@@ -87,3 +87,7 @@ space. Each transport profile uses the same topology and VPN design.
 | [Roadmap](ROADMAP.md) | Ten development phases |
 | [Agent instructions](AGENTS.md) | Repository development and validation rules |
 | [PART 01 brief](development/prompts/part-01.md), [PART 02 brief](development/prompts/part-02.md), [PART 03 brief](development/prompts/part-03.md), [PART 04 brief](development/prompts/part-04.md), [PART 05 brief](development/prompts/part-05.md), and [PART 06 brief](development/prompts/part-06.md) | Original development instructions |
+
+## License
+
+[MIT License](LICENSE). Original lab automation, configuration, tests and documentation only. FRRouting, Containerlab, Linux, container images and third-party dependencies retain their own terms. See [license scope](LICENSE-SCOPE.md). All third-party terms remain applicable.

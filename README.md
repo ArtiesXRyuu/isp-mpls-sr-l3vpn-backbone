@@ -69,7 +69,7 @@ space. Each transport profile uses the same topology and VPN design.
 | [Test plan](docs/test-plan.md) | Measurable design and runtime acceptance criteria |
 | [Roadmap](ROADMAP.md) | Ten development phases |
 | [Agent instructions](AGENTS.md) | Repository development and validation rules |
-| [Original development prompts](development/prompts/) | Ten historical task specifications used during AI-assisted development; retained for requirements traceability |
+| [Original development prompts](development/prompts/) | Ten historical task specifications; retained for requirements traceability |
 | [Requirements traceability](docs/requirements-traceability.md) | Mapping from original task requirements to implementation and evidence |
 
 ## License

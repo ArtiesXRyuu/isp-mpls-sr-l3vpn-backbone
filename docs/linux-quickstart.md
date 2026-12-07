@@ -10,8 +10,7 @@ in one of the verified series.
 ## System prerequisites
 
 Install Git and GNU Make from the Ubuntu package manager if the
-machine has neither. After cloning the private repository using your
-authorized GitHub access, run these from its root directory:
+machine has neither. After cloning the public source repository, run these from its root directory:
 
 ```sh
 make setup-plan

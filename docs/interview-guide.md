@@ -1,5 +1,10 @@
 # Project-specific technical interview guide
 
+This reference explains the design and implementation of the lab. Distinguish
+personal contributions from AI-assisted implementation, and distinguish
+observed test outcomes from expected network behavior. The current acceptance
+boundary is documented in [known limitations](known-limitations.md).
+
 ## Architecture and Linux
 
 1. **Why fourteen nodes?** Six provider routers create two distinct backbone paths. Four CEs and four hosts let both tenants use two sites and overlapping address space with separate traffic endpoints.

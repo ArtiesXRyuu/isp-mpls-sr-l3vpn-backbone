@@ -1,54 +1,37 @@
 # MPLS Segment Routing L3VPN Backbone Design
 
-A reproducible, open-source ISP backbone lab designed around Linux, Docker,
-Containerlab, FRRouting, Python, YAML, and Infrastructure as Code.
+An ISP backbone laboratory for comparing MPLS/LDP and SR-MPLS transport
+with MP-BGP VPNv4 services. It uses Linux, Docker, Containerlab and FRRouting,
+with YAML inventories and Python automation for reproducible configuration.
 
 ## Current status
 
-PART 02 implements the base Containerlab topology and inventory-driven Linux
-configuration. PART 03 adds an IPv4 IS-IS Level 2 underlay for the six
-providers. PART 04 adds traditional IPv4 MPLS/LDP transport for their
-loopbacks. PART 05 adds IPv4 L3VPN services for the two customers.
-PART 06 adds an IS-IS SR-MPLS profile for those services.
-Static checks and the pinned FRR integrated parser passed.
-Runtime acceptance for PART 02 through PART 06 remains open. The managed
-cloud host has rootless Docker, denied network namespace and raw socket
-operations, and a kernel built without MPLS support.
+Source candidate: `v1.0.0-rc.1`. All ten development phases have delivered
+source code and documentation. Static checks and the pinned FRR integrated
+parser passed in the recorded validation environment. Live acceptance for
+PART 02–10 remains open: the managed cloud host lacks the required MPLS
+kernel and networking capabilities.
 
-Run `make validate` for static checks and `make validate-frr` for the
-integrated FRR parser. Use `make deploy PROFILE=base` and `make test-base`
-for base qualification, then deploy and qualify `isis` with
-`make test-isis`, `ldp` with `make test-ldp`, `ldp-vpn` with
-`make test-l3vpn`, and `sr-mpls` with `make test-sr-mpls`. Run `make preflight`
-first. Use `make status` and `make destroy` with the recorded deployment
-before switching profiles. See the [deployment guide](docs/deployment.md),
-[PART 03 validation record](docs/isis-validation.md),
-[PART 04 validation record](docs/mpls-validation.md),
-[PART 05 validation record](docs/l3vpn-validation.md), and
-[PART 06 validation record](docs/sr-mpls-validation.md).
+## Getting started
 
-PART 07 adds inventory-scoped link and core-router isolation tests,
-recovery, and LDP versus SR-MPLS convergence reporting. Run
-`make test-resilience-offline` for the synthetic checks. The live
-commands and their remaining acceptance criteria are in the
-[PART 07 validation record](docs/resilience-validation.md).
+Use the [Ubuntu 24.04 quick start](docs/linux-quickstart.md) for host setup
+and the [deployment guide](docs/deployment.md) for lifecycle commands.
 
-PART 08 generates all five profiles from validated YAML and checks
-tracked reference drift. Deployments use a read-only, hashed
-configuration snapshot. See the [automation guide](docs/network-automation.md)
-and [PART 08 validation record](docs/automation-validation.md).
-Runtime acceptance for PART 02–08 remains open.
+- `make validate`: static validation.
+- `make validate-frr`: integrated FRR configuration parser.
+- `make preflight`: host and runtime qualification.
+- `make deploy PROFILE=base`: deploy the base profile on a qualified host.
+- `make test-base`: check the base deployment.
+- `make status` and `make destroy`: inspect and remove the owned deployment
+  before switching profiles.
 
-PART 09 adds the Pytest regression suite, offline coverage, and
-separate static, parser, and authorized Linux runtime workflows.
-Runtime acceptance for PART 02–09 remains open. See the
-[testing framework](docs/testing-framework.md) and
-[PART 09 validation record](docs/testing-validation.md).
-
-PART 10 prepares the `v1.0.0-rc.1` source candidate with an Ubuntu
-bootstrap, final audit and evidence-bound release gate. Live Linux
-acceptance remains open. [Linux quick start](docs/linux-quickstart.md) ·
-[Final validation](docs/final-validation.md) · [Known limitations](docs/known-limitations.md)
+The `isis`, `ldp`, `ldp-vpn`, and `sr-mpls` profiles have dedicated acceptance
+commands (`make test-isis`, `make test-ldp`, `make test-l3vpn`, and
+`make test-sr-mpls`). The [test framework](docs/testing-framework.md),
+[resilience validation](docs/resilience-validation.md), and [automation guide](docs/network-automation.md)
+explain offline checks, runtime evidence and generated configuration.
+See [final validation](docs/final-validation.md), [release readiness](docs/release-readiness.md)
+and [known limitations](docs/known-limitations.md) for the qualification boundary.
 
 ## Network design
 
@@ -86,7 +69,8 @@ space. Each transport profile uses the same topology and VPN design.
 | [Test plan](docs/test-plan.md) | Measurable design and runtime acceptance criteria |
 | [Roadmap](ROADMAP.md) | Ten development phases |
 | [Agent instructions](AGENTS.md) | Repository development and validation rules |
-| [PART 01 brief](development/prompts/part-01.md), [PART 02 brief](development/prompts/part-02.md), [PART 03 brief](development/prompts/part-03.md), [PART 04 brief](development/prompts/part-04.md), [PART 05 brief](development/prompts/part-05.md), and [PART 06 brief](development/prompts/part-06.md) | Original development instructions |
+| [Original development prompts](development/prompts/) | Ten historical task specifications used during AI-assisted development; retained for requirements traceability |
+| [Requirements traceability](docs/requirements-traceability.md) | Mapping from original task requirements to implementation and evidence |
 
 ## License
 

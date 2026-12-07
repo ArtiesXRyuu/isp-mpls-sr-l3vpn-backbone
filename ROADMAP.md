@@ -1,7 +1,7 @@
 # Development roadmap
 
 This table records the ten delivered source-development phases and their
-acceptance boundaries. The original task prompts are historical development records from revision `b4ad46ed6169f2bac456d55ae7c8ef3874a55aef`, not current installation instructions or proof of live acceptance.
+acceptance boundaries. The original phase specifications are historical development records from revision `b4ad46ed6169f2bac456d55ae7c8ef3874a55aef`, not current installation instructions or proof of live acceptance.
 For current operation, use the [README](README.md) and [deployment guide](docs/deployment.md).
 
 | Part | Phase | Completion condition | Status |

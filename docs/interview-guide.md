@@ -1,8 +1,6 @@
 # Project-specific technical interview guide
 
-This reference explains the design and implementation of the lab. Distinguish
-personal contributions from AI-assisted implementation, and distinguish
-observed test outcomes from expected network behavior. The current acceptance
+This reference explains the design and implementation of the lab. The current acceptance
 boundary is documented in [known limitations](known-limitations.md).
 
 ## Architecture and Linux

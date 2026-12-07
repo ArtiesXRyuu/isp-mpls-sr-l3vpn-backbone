@@ -1,5 +1,11 @@
 # Development roadmap
 
+This table records the ten delivered source-development phases and their
+acceptance boundaries. The original task prompts remain in
+[development/prompts](development/prompts/); they are historical development
+records, not installation instructions or proof of live acceptance.
+For current operation, use the [README](README.md) and [deployment guide](docs/deployment.md).
+
 | Part | Phase | Completion condition | Status |
 | --- | --- | --- | --- |
 | 01 | Project foundation and architecture | Device and link inventory, addressing, topology diagram, and acceptance criteria agree | Delivered |

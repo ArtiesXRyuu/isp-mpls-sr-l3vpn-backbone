@@ -1,9 +1,6 @@
 # PART 01–09 requirements traceability
 
-The original prompts remain the authoritative detailed requirements. The
-project IDs below come from [requirements](requirements.md). A prompt ID
-of the form `08.12–14` covers each requirement in the named sections of
-the [original phase brief](../development/prompts/part-08.md). Standard
+The project IDs below come from [requirements](requirements.md). The phase section IDs refer to historical task specifications in revision `b4ad46ed6169f2bac456d55ae7c8ef3874a55aef`, not files in the current checkout. Standard
 acceptance IDs are recorded separately below. “Open” means that live
 evidence is still required. Optional and compatibility-deferred items keep
 their original scope. Source filenames without a directory are under
@@ -30,41 +27,41 @@ their original scope. Source filenames without a directory are under
 
 ## Phase requirements
 
-| Prompt IDs | Requirement scope | Source | Available evidence | Remaining acceptance or limit |
+| Historical section IDs | Requirement scope | Source | Available evidence | Remaining acceptance or limit |
 | --- | --- | --- | --- | --- |
-| [01.05–06](../development/prompts/part-01.md) | Architecture, addressing, topology, scope and docs | inventory/, diagrams/, docs/architecture.md | Implemented. S01–S04 | B02/I05 |
-| [01.07–09](../development/prompts/part-01.md) | English, safe private repo, source provenance, reporting | AGENTS.md, .gitignore, docs/requirements.md | Implemented. S05, whitespace, links | Runtime evidence open |
-| [02.03–06](../development/prompts/part-02.md) | Prerequisites, base links/addresses, VRFs, gateways and MTU | configs/base/, configs/hosts/, lab.py | Implemented. S01–S03, profile schema | B02–B04 |
-| [02.07](../development/prompts/part-02.md) | Host and kernel qualification, pinned releases and capacity | preflight.sh, runtime.yml, ci/assets.json | Implemented. SHA checks and preflight guard | B01 |
-| [02.08–13](../development/prompts/part-02.md) | Containerlab, lifecycle, commands, validation and cleanup evidence | topology.clab.yml, lab.py, Makefile | Implemented. Snapshot and mocked lifecycle tests | B01–B05 |
-| [03.03–07](../development/prompts/part-03.md) | Merge gate, CORE Level 2, NETs, six point-to-point links and metrics | configs/isis/, inventory/ | Implemented. I01, schema | I02–I06 |
-| [03.08–11](../development/prompts/part-03.md) | IS-IS config, daemon scope, profiles and commands | validate_isis.py, configs/isis/daemons, Makefile | Implemented. I01, parser, syntax | I02 |
-| [03.12–15](../development/prompts/part-03.md) | Adjacencies, LSDB/FIB, scoped probes, alternate path and cleanup | test_isis.py, fault_injection.py | Implemented. Journal regression, topology checks | I02–I08 |
-| [04.03–08](../development/prompts/part-04.md) | MPLS transport, LDP identity, ports, FEC filter and configuration | configs/ldp/, validate_ldp.py | Implemented. L01, parser | L02/L03 |
-| [04.09–12](../development/prompts/part-04.md) | Input and label capacity, startup sequencing, integration/commands | configs/ldp/network.sh, lab.py, Makefile | Implemented. Kernel-scope/static cases, parser | L02/L04 |
-| [04.13–16](../development/prompts/part-04.md) | Labels, hop capture, failover, reporting and cleanup | test_ldp.py, mpls_capture.py | Implemented. State consistency and mock recovery | L03–L06 |
-| [05.03–09](../development/prompts/part-05.md) | VPNv4, VRFs/RDs/RTs, service labels, scoped statics and import/export | configs/l3vpn/, vpn-services.yml, validate_l3vpn.py | Implemented. V01, wrong-RT/route tests | V02/V03 |
-| [05.10–14](../development/prompts/part-05.md) | LDP integration, profiles, generation, commands and baseline checks | templates/vpn.conf.j2, Makefile, validate_l3vpn.py | Implemented. V01, parser, drift | V03 |
-| [05.15–18](../development/prompts/part-05.md) | Traffic/DF and ingress isolation, failure/restore, cleanup and reporting | test_l3vpn.py, mpls_capture.py | Implemented. Correlated trace and legacy ingress regression | V04–V06 |
-| [06.03–09](../development/prompts/part-06.md) | SR architecture/SIDs, upstream qualification, no LDP and reserved ranges | segment-routing.yml, configs/sr-mpls/, docs/compatibility.md | Implemented. SR01, parser and allocation cases | SR02/SR03 |
-| [06.10–14](../development/prompts/part-06.md) | VPN recursion and profile parity, controls, commands, static checks | validate_sr_mpls.py, templates/, Makefile | Implemented. SR01 and 15 SR offline tests | SR04 |
-| [06.15–19](../development/prompts/part-06.md) | Forwarding, cleanup, LDP comparison and acceptance evidence | test_sr_mpls.py, docs/sr-mpls-validation.md | Implemented. Push/stack/PHP/DF/negative trace cases | SR02–SR07 |
-| [07.03–07](../development/prompts/part-07.md) | Fault inventory, route expectations and scope | failure-scenarios.yml, failover-test-plan.md | Implemented. Catalog tests | F01–F12 |
-| [07.08–09](../development/prompts/part-07.md) | Fault ownership, link/VRF mutations, interruption and recovery journal | fault_injection.py, lab.py | Implemented. Ownership, mutation and rollback tests | Owned fault recovery |
-| [07.10–13](../development/prompts/part-07.md) | Concurrent sourced traffic, timing, dataplane evidence and isolation | traffic_probe.py, convergence_metrics.py, resilience_evidence.py | Implemented. Nonce/clock/RTT/trace regressions | F01–F12, raw logs and captures |
-| [07.14,16–20](../development/prompts/part-07.md) | LDP/SR comparison, evidence, commands, acceptance and tests | compare_resilience.py, test_resilience.py, resilience_reports.py | Implemented. Mocked comparison and CSV/JSON cases | 72 trials and cleanup |
-| [07.15](../development/prompts/part-07.md) | BFD and TI-LFA investigation | docs/resilience.md, docs/compatibility.md | Deferred. Documentation and disabled daemon check | Compatibility-deferred |
-| [07.08,21–23](../development/prompts/part-07.md) | Core outage method, cloud restrictions and delivery | fault_injection.py, docs/resilience-validation.md | Optional. Core isolation fault-plan mocks | Core container restart optional |
-| [08.03–08](../development/prompts/part-08.md) | Model validation, profile semantics, source pins and Jinja2 composition | scripts/automation/, inventory/, templates/ | Implemented. Inventory and generation regressions | Five generated deployments |
-| [08.09–11](../development/prompts/part-08.md) | Stable generation, snapshot equivalence, drift checks and safe sync | generate_configs.py, automation/report.py | Implemented. Deterministic, failed publish and traversal cases | Read-only mounted snapshot check |
-| [08.12–14](../development/prompts/part-08.md) | Deployment integration, manifest and state/health reporting | lab.py, automation/manifest.py, healthcheck.py | Implemented. Mock lifecycle and profile health cases | Verify manifest and health across five profiles |
-| [08.15–18](../development/prompts/part-08.md) | Dependencies, commands, offline validation and generated configs | requirements.txt, Makefile, test_automation_offline.py | Implemented. Hashes, syntax, parser, schema | See existing protocol checks |
-| [08.19–22](../development/prompts/part-08.md) | Cloud status, runtime acceptance and publication guard | docs/automation-validation.md, docs/test-plan.md | Implemented. Mocked acceptance | Five profiles and teardown |
-| [09.03–07](../development/prompts/part-09.md) | Test architecture, existing unittest preservation and strict marks | pytest.ini, conftest.py, tests/ | Implemented. 78 original regressions retained | Live targets opt-in |
-| [09.08–11](../development/prompts/part-09.md) | Central stage reports, lint, coverage, new negative cases | run_tests.py, test_results.py, tests/unit/ | Implemented. 104-test baseline and coverage | Accept stages and cleanup |
-| [09.12–15](../development/prompts/part-09.md) | Parser controls, topology schema, static/parser CI and security | validate_ci_assets.py, ci/, .github/workflows/ | Implemented. Official SHA checks and hosted jobs | Offline only |
-| [09.16–19](../development/prompts/part-09.md) | Manual main-only CI, Linux runner, resilience, structured evidence | runtime-integration.yml, run_acceptance.py | Implemented. Mocked blocked, interruption and comparison cases | All five profiles plus full workload |
-| [09.20–25](../development/prompts/part-09.md) | Wheel locks, commands, honest runtime status and PR | requirements-dev.txt, Makefile, docs/testing-validation.md | Implemented. Two Python series and hosted jobs | Runtime-capable runner unprovisioned |
+| 01.05–06 | Architecture, addressing, topology, scope and docs | inventory/, diagrams/, docs/architecture.md | Implemented. S01–S04 | B02/I05 |
+| 01.07–09 | English, safe private repo, source provenance, reporting | Historical repository instructions, .gitignore, docs/requirements.md | Implemented. S05, whitespace, links | Runtime evidence open |
+| 02.03–06 | Prerequisites, base links/addresses, VRFs, gateways and MTU | configs/base/, configs/hosts/, lab.py | Implemented. S01–S03, profile schema | B02–B04 |
+| 02.07 | Host and kernel qualification, pinned releases and capacity | preflight.sh, runtime.yml, ci/assets.json | Implemented. SHA checks and preflight guard | B01 |
+| 02.08–13 | Containerlab, lifecycle, commands, validation and cleanup evidence | topology.clab.yml, lab.py, Makefile | Implemented. Snapshot and mocked lifecycle tests | B01–B05 |
+| 03.03–07 | Merge gate, CORE Level 2, NETs, six point-to-point links and metrics | configs/isis/, inventory/ | Implemented. I01, schema | I02–I06 |
+| 03.08–11 | IS-IS config, daemon scope, profiles and commands | validate_isis.py, configs/isis/daemons, Makefile | Implemented. I01, parser, syntax | I02 |
+| 03.12–15 | Adjacencies, LSDB/FIB, scoped probes, alternate path and cleanup | test_isis.py, fault_injection.py | Implemented. Journal regression, topology checks | I02–I08 |
+| 04.03–08 | MPLS transport, LDP identity, ports, FEC filter and configuration | configs/ldp/, validate_ldp.py | Implemented. L01, parser | L02/L03 |
+| 04.09–12 | Input and label capacity, startup sequencing, integration/commands | configs/ldp/network.sh, lab.py, Makefile | Implemented. Kernel-scope/static cases, parser | L02/L04 |
+| 04.13–16 | Labels, hop capture, failover, reporting and cleanup | test_ldp.py, mpls_capture.py | Implemented. State consistency and mock recovery | L03–L06 |
+| 05.03–09 | VPNv4, VRFs/RDs/RTs, service labels, scoped statics and import/export | configs/l3vpn/, vpn-services.yml, validate_l3vpn.py | Implemented. V01, wrong-RT/route tests | V02/V03 |
+| 05.10–14 | LDP integration, profiles, generation, commands and baseline checks | templates/vpn.conf.j2, Makefile, validate_l3vpn.py | Implemented. V01, parser, drift | V03 |
+| 05.15–18 | Traffic/DF and ingress isolation, failure/restore, cleanup and reporting | test_l3vpn.py, mpls_capture.py | Implemented. Correlated trace and legacy ingress regression | V04–V06 |
+| 06.03–09 | SR architecture/SIDs, upstream qualification, no LDP and reserved ranges | segment-routing.yml, configs/sr-mpls/, docs/compatibility.md | Implemented. SR01, parser and allocation cases | SR02/SR03 |
+| 06.10–14 | VPN recursion and profile parity, controls, commands, static checks | validate_sr_mpls.py, templates/, Makefile | Implemented. SR01 and 15 SR offline tests | SR04 |
+| 06.15–19 | Forwarding, cleanup, LDP comparison and acceptance evidence | test_sr_mpls.py, docs/sr-mpls-validation.md | Implemented. Push/stack/PHP/DF/negative trace cases | SR02–SR07 |
+| 07.03–07 | Fault inventory, route expectations and scope | failure-scenarios.yml, failover-test-plan.md | Implemented. Catalog tests | F01–F12 |
+| 07.08–09 | Fault ownership, link/VRF mutations, interruption and recovery journal | fault_injection.py, lab.py | Implemented. Ownership, mutation and rollback tests | Owned fault recovery |
+| 07.10–13 | Concurrent sourced traffic, timing, dataplane evidence and isolation | traffic_probe.py, convergence_metrics.py, resilience_evidence.py | Implemented. Nonce/clock/RTT/trace regressions | F01–F12, raw logs and captures |
+| 07.14,16–20 | LDP/SR comparison, evidence, commands, acceptance and tests | compare_resilience.py, test_resilience.py, resilience_reports.py | Implemented. Mocked comparison and CSV/JSON cases | 72 trials and cleanup |
+| 07.15 | BFD and TI-LFA investigation | docs/resilience.md, docs/compatibility.md | Deferred. Documentation and disabled daemon check | Compatibility-deferred |
+| 07.08,21–23 | Core outage method, cloud restrictions and delivery | fault_injection.py, docs/resilience-validation.md | Optional. Core isolation fault-plan mocks | Core container restart optional |
+| 08.03–08 | Model validation, profile semantics, source pins and Jinja2 composition | scripts/automation/, inventory/, templates/ | Implemented. Inventory and generation regressions | Five generated deployments |
+| 08.09–11 | Stable generation, snapshot equivalence, drift checks and safe sync | generate_configs.py, automation/report.py | Implemented. Deterministic, failed publish and traversal cases | Read-only mounted snapshot check |
+| 08.12–14 | Deployment integration, manifest and state/health reporting | lab.py, automation/manifest.py, healthcheck.py | Implemented. Mock lifecycle and profile health cases | Verify manifest and health across five profiles |
+| 08.15–18 | Dependencies, commands, offline validation and generated configs | requirements.txt, Makefile, test_automation_offline.py | Implemented. Hashes, syntax, parser, schema | See existing protocol checks |
+| 08.19–22 | Cloud status, runtime acceptance and publication guard | docs/automation-validation.md, docs/test-plan.md | Implemented. Mocked acceptance | Five profiles and teardown |
+| 09.03–07 | Test architecture, existing unittest preservation and strict marks | pytest.ini, conftest.py, tests/ | Implemented. 78 original regressions retained | Live targets opt-in |
+| 09.08–11 | Central stage reports, lint, coverage, new negative cases | run_tests.py, test_results.py, tests/unit/ | Implemented. 104-test baseline and coverage | Accept stages and cleanup |
+| 09.12–15 | Parser controls, topology schema, static/parser CI and security | validate_ci_assets.py, ci/, .github/workflows/ | Implemented. Official SHA checks and hosted jobs | Offline only |
+| 09.16–19 | Manual main-only CI, Linux runner, resilience, structured evidence | runtime-integration.yml, run_acceptance.py | Implemented. Mocked blocked, interruption and comparison cases | All five profiles plus full workload |
+| 09.20–25 | Wheel locks, commands, honest runtime status and PR | requirements-dev.txt, Makefile, docs/testing-validation.md | Implemented. Two Python series and hosted jobs | Runtime-capable runner unprovisioned |
 
 ## Formal acceptance IDs
 

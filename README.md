@@ -68,8 +68,6 @@ space. Each transport profile uses the same topology and VPN design.
 | [Compatibility](docs/compatibility.md) | Version candidates and runtime qualification gates |
 | [Test plan](docs/test-plan.md) | Measurable design and runtime acceptance criteria |
 | [Roadmap](ROADMAP.md) | Ten development phases |
-| [Agent instructions](AGENTS.md) | Repository development and validation rules |
-| [Original development prompts](development/prompts/) | Ten historical task specifications; retained for requirements traceability |
 | [Requirements traceability](docs/requirements-traceability.md) | Mapping from original task requirements to implementation and evidence |
 
 ## License
